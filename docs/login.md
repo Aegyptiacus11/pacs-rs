@@ -324,7 +324,3 @@ project's AE title may send to it. Searching and retrieving over DIMSE are bound
 AE title that is called instead: a project's shows, and sends, that project's studies and
 no other, and only the AE titles the server is configured with are answered ([being
 searched](dimse.md#being-searched), [being retrieved from](dimse.md#being-retrieved-from)).
-
-## Not yet
-
-- Sending the [audit trail](audit.md) to a repository.
