@@ -1297,6 +1297,30 @@ Permission, when the login is on: `write`.
 | 409 | `application/dicom+json` | None was stored; the answer names each failure with its reason. |
 | 415 | [Problem](#problem) | The parts are neither `application/dicom` nor DICOM JSON or XML with bulk data. |
 
+### `GET /dicom-web/studies/{study}/instances`
+
+Searches a study's instances, across its series (QIDO-RS).
+
+Study's Instances (PS3.18 Table 10.6.1-1). Series attributes may be matched as well as
+the instance's (10.6.1.2.1), and each instance comes back with its series' attributes
+(10.6.3.3.3).
+
+Permission, when the login is on: `read`.
+
+| Send | Where | Type | |
+|---|---|---|---|
+| `study` | path | string | Study Instance UID. |
+| `{attribute}` | query, optional | string | A matching key of the series or of the instance, by keyword or tag, any number of them: see [Searching](dicomweb.md#searching) for the keys of each level and how a value matches. |
+| `includefield` | query, optional | string | Attributes to add to each answer, by keyword or tag, comma-separated or repeated, or `all` for those of the level's modules: see [Searching](dicomweb.md#searching). |
+| `limit` | query, optional | integer | At most this many. |
+| `offset` | query, optional | integer | Skip this many first. |
+
+| Status | Answer | |
+|---|---|---|
+| 200 | `application/dicom+json` | The instances, series by series by Series Number, each by Instance Number; none for a study that is not there. |
+| 400 | [Problem](#problem) | A key neither the series nor the instance level has, one given twice, a value that is not a match for its key, or an `includefield` that names no attribute. |
+| 406 | [Problem](#problem) | `Accept` asks for something else than this answers in. |
+
 ### `GET /dicom-web/studies/{study}/metadata`
 
 A study's metadata (WADO-RS).
