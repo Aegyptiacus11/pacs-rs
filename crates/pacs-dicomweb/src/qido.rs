@@ -593,6 +593,88 @@ pub(crate) async fn series(
     Ok(search.response(&base, Value::Array(body)))
 }
 
+/// Searches a study's instances, across its series (QIDO-RS).
+///
+/// Study's Instances (PS3.18 Table 10.6.1-1). Series attributes may be matched as well as
+/// the instance's (10.6.1.2.1), and each instance comes back with its series' attributes
+/// (10.6.3.3.3).
+#[utoipa::path(
+    get,
+    path = "/studies/{study}/instances",
+    tag = "DICOMweb",
+    params(("study" = String, Path, description = "Study Instance UID."), ("{attribute}" = Option<String>, Query, description = "A matching key of the series or of the instance, by keyword or tag, any number of them: see [Searching](dicomweb.md#searching) for the keys of each level and how a value matches."), ("includefield" = Option<String>, Query, description = "Attributes to add to each answer, by keyword or tag, comma-separated or repeated, or `all` for those of the level's modules: see [Searching](dicomweb.md#searching)."), ("limit" = Option<u64>, Query, description = "At most this many."), ("offset" = Option<u64>, Query, description = "Skip this many first.")),
+    responses(
+        (status = 200, description = "The instances, series by series by Series Number, each by Instance Number; none for a study that is not there.", body = Vec<Attributes>, content_type = "application/dicom+json"),
+        (status = 400, description = "A key neither the series nor the instance level has, one given twice, a value that is not a match for its key, or an `includefield` that names no attribute.", body = Problem),
+        (status = 406, description = "`Accept` asks for something else than this answers in.", body = Problem)
+    )
+)]
+pub(crate) async fn study_instances(
+    Seen(state): Seen,
+    headers: HeaderMap,
+    Path(study): Path<String>,
+    Query(params): Params,
+) -> Result<Response, ApiError> {
+    check_accept(&headers)?;
+    let keys = [SERIES_KEYS, INSTANCE_KEYS].concat();
+    let search = Search::parse(&params, &keys, SERIES_SEQUENCES)?;
+    search.no_reversed_range()?;
+    let base = state.base_url(&headers);
+    let index = state.archive.index();
+    let study_attributes = study_attributes(&state, &study).await?;
+    let mut found = Vec::new();
+    for series in index.series(&study, None).await? {
+        let upper = inherit(&study_attributes, series.attributes);
+        for instance in index
+            .instances(&study, &series.series_instance_uid, None)
+            .await?
+        {
+            let attributes = inherit(&upper, instance.attributes.clone());
+            if search.answered_by(&attributes) {
+                found.push((instance, attributes));
+            }
+        }
+    }
+    let body: Vec<Value> = search
+        .page(found)
+        .into_iter()
+        .map(|(instance, mut attributes)| {
+            // every indexed instance is in the store, ready to retrieve
+            put(
+                &mut attributes,
+                "00080056",
+                json!({"vr": "CS", "Value": ["ONLINE"]}),
+            );
+            put(
+                &mut attributes,
+                "0020000D",
+                uid(&instance.study_instance_uid),
+            );
+            put(
+                &mut attributes,
+                "0020000E",
+                uid(&instance.series_instance_uid),
+            );
+            put(
+                &mut attributes,
+                "00081190",
+                url(instance_url(
+                    &base,
+                    &instance.study_instance_uid,
+                    &instance.series_instance_uid,
+                    &instance.sop_instance_uid,
+                )),
+            );
+            utf8(&mut attributes);
+            attributes
+        })
+        .collect();
+    let body = search
+        .included(state.archive.index(), body, Level::Instance)
+        .await?;
+    Ok(search.response(&base, Value::Array(body)))
+}
+
 /// Lists and searches a series' instances (QIDO-RS).
 #[utoipa::path(
     get,

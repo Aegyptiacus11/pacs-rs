@@ -761,6 +761,86 @@ async fn searches_match_as_the_standard_says() {
     assert_eq!(reply.status, StatusCode::NOT_FOUND);
 }
 
+/// Study's Instances (PS3.18 Table 10.6.1-1): every instance of the study across its
+/// series, matched by the keys of the series and of the instance (10.6.1.2.1), each with
+/// its series' attributes (10.6.3.3.3), and an empty list for a study that is not there
+/// (10.6.3.3).
+#[tokio::test]
+async fn a_study_s_instances_are_searched_across_its_series() {
+    let app = app().await;
+    let (big, small) = two_series_study(&app).await;
+    let study = big.study_uid();
+    let json = "application/dicom+json";
+    let search = async |query: &str| -> Vec<Value> {
+        let reply = get(&app, &format!("/studies/{study}/instances{query}"), json).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::OK,
+            "{query}: {}",
+            String::from_utf8_lossy(&reply.body)
+        );
+        reply.json().as_array().unwrap().clone()
+    };
+
+    let all = search("").await;
+    let sops: Vec<&str> = all
+        .iter()
+        .map(|i| value(i, "00080018").as_str().unwrap())
+        .collect();
+    // series by series (1 then 2), each by Instance Number
+    let mut expected: Vec<String> = (0..3).map(|i| big.instance_uid(i)).collect();
+    expected.extend((0..2).map(|i| small.instance_uid(i)));
+    assert_eq!(sops, expected);
+    for instance in &all {
+        let series = value(instance, "0020000E").as_str().unwrap();
+        assert!(series == big.series_uid() || series == small.series_uid());
+        assert_eq!(value(instance, "00080060"), "CT");
+        assert!(instance["00200011"]["Value"][0].is_number());
+        assert_eq!(value(instance, "0020000D"), study.as_str());
+        assert_eq!(value(instance, "00080056"), "ONLINE");
+        let url = value(instance, "00081190").as_str().unwrap();
+        assert!(url.ends_with(&format!(
+            "/studies/{study}/series/{series}/instances/{}",
+            value(instance, "00080018").as_str().unwrap()
+        )));
+    }
+
+    for (query, count) in [
+        ("?Modality=CT".to_owned(), 5),
+        ("?Modality=MR".to_owned(), 0),
+        ("?SeriesNumber=2".to_owned(), 2),
+        (format!("?SeriesInstanceUID={}", big.series_uid()), 3),
+        ("?InstanceNumber=2".to_owned(), 2),
+        ("?SeriesNumber=1&InstanceNumber=3".to_owned(), 1),
+        (format!("?SOPInstanceUID={}", small.instance_uid(1)), 1),
+        ("?limit=2".to_owned(), 2),
+        ("?offset=4".to_owned(), 1),
+    ] {
+        assert_eq!(search(&query).await.len(), count, "{query}");
+    }
+
+    // a key of the study level, a key twice, a value that cannot match its key
+    for bad in [
+        "?PatientID=NEMA-61",
+        "?Modality=CT&00080060=MR",
+        "?SeriesNumber=two",
+    ] {
+        let reply = get(&app, &format!("/studies/{study}/instances{bad}"), json).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let reply = get(
+        &app,
+        &format!("/studies/{study}/instances"),
+        "application/dicom+xml",
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::NOT_ACCEPTABLE);
+
+    let none = get(&app, "/studies/2.25.1/instances", json).await;
+    assert_eq!(none.status, StatusCode::OK);
+    assert_eq!(none.json(), Value::Array(vec![]));
+}
+
 #[tokio::test]
 async fn retrieve_urls_follow_the_proxy_and_the_mount_path() {
     let archive = Archive::new(Store::memory(), Index::in_memory().await.unwrap())

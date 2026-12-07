@@ -90,6 +90,7 @@ fn described() -> OpenApiRouter<scope::Whole> {
         .routes(routes!(wado::study, stow::store_in_study))
         .routes(routes!(wado::study_metadata))
         .routes(routes!(qido::series))
+        .routes(routes!(qido::study_instances))
         .routes(routes!(wado::series))
         .routes(routes!(wado::series_metadata))
         .routes(routes!(qido::instances))
