@@ -1,4 +1,4 @@
-//! DIMSE status codes: the classes of PS3.7 Annex C and the values pacs-rs answers with.
+//! DIMSE status codes: the classes of PS3.7 Annex C and the values this server answers with.
 
 use std::fmt;
 
@@ -48,7 +48,7 @@ impl Status {
     pub const OUT_OF_RESOURCES_STORE: Status = Status(0xA700);
     /// Refused: Out of resources (A7xx): the index did not take the instance.
     pub const OUT_OF_RESOURCES_INDEX: Status = Status(0xA701);
-    /// Refused: Out of resources (A7xx): the data set is larger than pacs-rs accepts.
+    /// Refused: Out of resources (A7xx): the data set is larger than this server accepts.
     pub const OUT_OF_RESOURCES_TOO_LARGE: Status = Status(0xA702);
     /// Error: Data Set does not match SOP Class (A9xx): SOP Class UID (0008,0016) is not the
     /// request's Affected SOP Class UID.
@@ -71,7 +71,7 @@ impl Status {
     // C-FIND codes of PS3.4 Table C.4-1 and PS3.7 9.1.2.1.6. The Cxxx range is pacs-rs's
     // to fill; Error Comment (0000,0902) says more, and Offending Element (0000,0901)
     // where.
-    /// Refused: Out of resources (A700): the Identifier is larger than pacs-rs accepts.
+    /// Refused: Out of resources (A700): the Identifier is larger than this server accepts.
     pub const FIND_OUT_OF_RESOURCES: Status = Status(0xA700);
     /// Error: Data Set does not match SOP Class (A900): the Identifier is not one of the
     /// Information Model: no Query/Retrieve Level or one the model lacks, or no single

@@ -12,7 +12,7 @@ pub fn new_boundary() -> String {
             .build_hasher()
             .finish()
     };
-    format!("pacs-rs-{:016x}{:016x}", random(), random())
+    format!("boundary-{:016x}{:016x}", random(), random())
 }
 
 /// The header of one part, with the delimiter before it.

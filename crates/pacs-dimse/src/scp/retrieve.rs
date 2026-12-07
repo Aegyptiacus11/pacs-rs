@@ -1,6 +1,6 @@
 //! The Retrieve SCP (PS3.4 C.4.2.3, C.4.3.3) on the Patient Root and the Study Root
 //! Query/Retrieve Information Models (C.6.1, C.6.2). A C-MOVE's instances go to the Move Destination by C-STORE sub-operations
-//! on another association, which pacs-rs opens as a Storage SCU ([`crate::scu::store`]); a
+//! on another association, which this server opens as a Storage SCU ([`crate::scu::store`]); a
 //! C-GET's go to the requester on the association of the C-GET itself, on the presentation
 //! contexts for which it took the SCP role (PS3.7 D.3.3.4, PS3.4 C.5.3).
 //!
@@ -47,7 +47,7 @@ fn model_of(sop_class: &str) -> Option<Model> {
     }
 }
 
-/// Whether `sop_class` is a Query/Retrieve Information Model pacs-rs answers C-GET on.
+/// Whether `sop_class` is a Query/Retrieve Information Model this server answers C-GET on.
 pub(super) fn is_get(sop_class: &str) -> bool {
     matches!(sop_class, PATIENT_ROOT_GET | STUDY_ROOT_GET)
 }

@@ -1,4 +1,4 @@
-//! The pacs-rs REST API: patients, studies, series and instances addressed by public ID
+//! This server REST API: patients, studies, series and instances addressed by public ID
 //! (`pacs_core::public_ids`), uploads, deletion, search and archives.
 //!
 //! Resources, identifiers and answers follow the reference server's REST API, so clients

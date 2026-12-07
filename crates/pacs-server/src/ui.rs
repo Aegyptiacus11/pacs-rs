@@ -1,6 +1,6 @@
 //! The web interface at `/ui/`: the files of `ui/dist`, built into the binary by `build.rs`,
 //! and `config.json` telling them where DICOMweb is. The page calls the REST API and
-//! DICOMweb with relative URLs, so it also works behind a reverse proxy that serves pacs-rs
+//! DICOMweb with relative URLs, so it also works behind a reverse proxy that serves this server
 //! under a path.
 
 use axum::Router;

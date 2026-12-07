@@ -1,4 +1,4 @@
-//! pacs-rs as an association requestor: the association every operation opens, here, and
+//! This server as an association requestor: the association every operation opens, here, and
 //! the operations, one module each: [`echo`] (C-ECHO), [`find`] (C-FIND), [`retrieve`]
 //! (C-MOVE), [`get`] (C-GET), [`store`] (C-STORE).
 
@@ -48,11 +48,11 @@ pub enum ConnectError {
     },
     #[error("the remote AE did not accept {0}")]
     NotAccepted(&'static str),
-    #[error("{0} is reached over TLS, and pacs-rs has no TLS configuration for DIMSE")]
+    #[error("{0} is reached over TLS, and this server has no TLS configuration for DIMSE")]
     NoTls(String),
 }
 
-/// An association pacs-rs opened, over TCP or over TLS: the same messages either way.
+/// An association this server opened, over TCP or over TLS: the same messages either way.
 pub(crate) enum Link {
     Plain(Box<AsyncClientAssociation<TcpStream>>),
     Tls(Box<AsyncClientAssociation<AsyncTlsStream>>),
@@ -157,7 +157,7 @@ pub(crate) async fn associate(
     associate_with_roles(remote, calling, contexts, &[], timeout, response_timeout).await
 }
 
-/// [`associate`], proposing for each SOP class of `scp_roles` that pacs-rs takes the SCP
+/// [`associate`], proposing for each SOP class of `scp_roles` that this server takes the SCP
 /// role and not the SCU one (SCP/SCU Role Selection, PS3.7 D.3.3.4): how a C-GET's
 /// requester receives the instances it asked for (PS3.4 C.5.3).
 pub(crate) async fn associate_with_roles(

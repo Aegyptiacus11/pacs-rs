@@ -372,7 +372,7 @@ fn add_method(object: &mut InMemDicomObject, profile: &Profile) {
         Value::Sequence(DataSetSequence::new(codes, Length::UNDEFINED)),
     ));
     // LO: 64 characters a value
-    let mut method = vec![format!("pacs-rs profile {}", profile.name)];
+    let mut method = vec![format!("profile {}", profile.name)];
     for o in &profile.overrides {
         let mut text = format!("override {} {:?}", o.tag, o.action);
         if let Some(reason) = &o.reason {

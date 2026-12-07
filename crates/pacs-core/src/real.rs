@@ -281,7 +281,7 @@ impl RealSeries {
         self.file_of(Scanned::FramesJpegLs, slice)
     }
 
-    /// The nuclear medicine image in lossy JPEG, a transfer syntax pacs-rs has no codec
+    /// The nuclear medicine image in lossy JPEG, a transfer syntax this server has no codec
     /// for (`1.2.840.10008.1.2.4.51`), under this series' identifiers.
     pub fn jpeg_lossy_bytes(&self, slice: u32) -> Vec<u8> {
         self.file_of(Scanned::JpegLossy, slice)

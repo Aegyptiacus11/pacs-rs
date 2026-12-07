@@ -60,7 +60,7 @@ pub struct FindOutcome {
     pub matches: usize,
     /// Pending responses that did not meet the query, dropped by the SCU's own filtering.
     pub filtered_out: usize,
-    /// Whether pacs-rs sent C-CANCEL-FIND-RQ because the caller stopped.
+    /// Whether this server sent C-CANCEL-FIND-RQ because the caller stopped.
     pub cancelled: bool,
     /// Whether any Pending response was FF01: Optional Keys not supported for matching.
     pub optional_keys_unsupported: bool,

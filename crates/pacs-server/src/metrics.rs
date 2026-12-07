@@ -163,7 +163,7 @@ pub async fn render(archive: &Archive) -> Result<String, pacs_index::Error> {
         &mut out,
         "pacs_build_info",
         "gauge",
-        "The version of pacs-rs running.",
+        "The version of the server running.",
     );
     let _ = writeln!(
         out,

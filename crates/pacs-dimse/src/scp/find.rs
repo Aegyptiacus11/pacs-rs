@@ -4,7 +4,7 @@
 //! status Cancel.
 //!
 //! - **What is read**: the Request Identifier's Query/Retrieve Level, the Unique Keys of
-//!   the levels above it, and the keys of its own level that pacs-rs keeps ([`Level`]).
+//!   the levels above it, and the keys of its own level that this server keeps ([`Level`]).
 //!   Any other key is left out of the responses, which then say so with status FF01
 //!   (C.2.2.1.3, Table C.4-1).
 //! - **Matching** is the index's (`pacs_index::matching`, PS3.4 C.2.2.2): single value,
@@ -59,7 +59,7 @@ const fn attribute(tag: Tag, key: &'static str, vr: VR, kind: Kind) -> Attribute
     }
 }
 
-/// The keys of the Patient level of the Patient Root model (PS3.4 Table C.6-1) that pacs-rs
+/// The keys of the Patient level of the Patient Root model (PS3.4 Table C.6-1) that this server
 /// keeps.
 const PATIENT: &[Attribute] = &[
     attribute(tags::PATIENT_NAME, "00100010", VR::PN, Kind::Name),
@@ -98,7 +98,7 @@ const COUNTED_OF_A_PATIENT: [&str; 3] = [
     NUMBER_OF_PATIENT_RELATED_INSTANCES,
 ];
 
-/// The keys of the Study level of the Patient Root model (PS3.4 Table C.6-2) that pacs-rs
+/// The keys of the Study level of the Patient Root model (PS3.4 Table C.6-2) that this server
 /// keeps: those of the Study Root model's, less what is the patient's.
 const STUDY_OF_A_PATIENT: &[Attribute] = &[
     attribute(tags::STUDY_DATE, "00080020", VR::DA, Kind::Date),
@@ -128,7 +128,7 @@ const STUDY_OF_A_PATIENT: &[Attribute] = &[
     ),
 ];
 
-/// The keys of the Study level of the Study Root model (PS3.4 Table C.6-5) that pacs-rs
+/// The keys of the Study level of the Study Root model (PS3.4 Table C.6-5) that this server
 /// keeps: the Unique and the Required ones, and of the Optional ones those the index has
 /// or counts.
 const STUDY: &[Attribute] = &[
@@ -163,7 +163,7 @@ const STUDY: &[Attribute] = &[
     ),
 ];
 
-/// The keys of the Series level (PS3.4 Table C.6-3) that pacs-rs keeps, in both models.
+/// The keys of the Series level (PS3.4 Table C.6-3) that this server keeps, in both models.
 const SERIES: &[Attribute] = &[
     attribute(tags::MODALITY, "00080060", VR::CS, Kind::Text),
     attribute(tags::SERIES_DESCRIPTION, "0008103E", VR::LO, Kind::Text),
@@ -204,7 +204,7 @@ const SERIES: &[Attribute] = &[
     },
 ];
 
-/// The keys of the Composite Object Instance level (PS3.4 Table C.6-4) that pacs-rs keeps,
+/// The keys of the Composite Object Instance level (PS3.4 Table C.6-4) that this server keeps,
 /// in both models.
 const IMAGE: &[Attribute] = &[
     attribute(tags::SOP_CLASS_UID, "00080016", VR::UI, Kind::Uid),
@@ -220,7 +220,7 @@ const IMAGE: &[Attribute] = &[
 /// of its item.
 pub(crate) type ListedKey = (Tag, VR, Vec<Tag>);
 
-/// The keys pacs-rs matches and returns, by model and level: for the Conformance Statement.
+/// The keys this server matches and returns, by model and level: for the Conformance Statement.
 pub(crate) fn keys() -> Vec<(&'static str, &'static str, Vec<ListedKey>)> {
     let list = |attributes: &[Attribute]| {
         attributes
@@ -339,7 +339,7 @@ struct Query {
     series: Option<String>,
     keys: Vec<Key>,
     returned: Vec<Returned>,
-    /// A key pacs-rs does not have at this level was given: the responses are FF01.
+    /// A key this server does not have at this level was given: the responses are FF01.
     unsupported: bool,
 }
 
@@ -549,7 +549,7 @@ impl Query {
     }
 
     /// The Response Identifier of one match (PS3.4 C.4.1.1.3.2): the keys asked for that
-    /// pacs-rs has at this level, empty where the entity has no value; the Unique Keys of
+    /// This server has at this level, empty where the entity has no value; the Unique Keys of
     /// the levels above; Query/Retrieve Level; and Retrieve AE Title, the AE title that
     /// was called, since what is found here is retrieved from here.
     fn response(&self, entity: &Value, called: &str) -> InMemDicomObject {

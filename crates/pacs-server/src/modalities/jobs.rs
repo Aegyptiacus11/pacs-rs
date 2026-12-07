@@ -137,7 +137,7 @@ async fn finish(index: &Index, id: i64, result: Result<MoveOutcome, MoveError>) 
 
 /// What a job does with its studies.
 enum Work {
-    /// Bring them in for `destination`, pacs-rs's AE title or a project's: a C-MOVE or a
+    /// Bring them in for `destination`, this server's AE title or a project's: a C-MOVE or a
     /// C-GET.
     Retrieve {
         patient_id: Option<String>,

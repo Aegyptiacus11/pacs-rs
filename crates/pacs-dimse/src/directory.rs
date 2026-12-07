@@ -1,4 +1,4 @@
-//! The remote AEs pacs-rs knows, shared by everything that calls or answers them (the REST
+//! The remote AEs this server knows, shared by everything that calls or answers them (the REST
 //! routes, the retriever, the DIMSE server) and changed while the server runs: a remote AE
 //! added, changed or removed is seen by the next association, the next request, with no
 //! restart. Each read takes a copy; no lock is held across an await.
@@ -143,7 +143,7 @@ impl Directory {
         e.remotes.len() != before
     }
 
-    /// How pacs-rs speaks TLS to secure remote AEs: given to those there and to those added.
+    /// How this server speaks TLS to secure remote AEs: given to those there and to those added.
     pub fn set_client_tls(&self, tls: Option<ClientTls>) {
         let mut e = self.write();
         for remote in e.remotes.iter_mut().filter(|r| r.secure) {
@@ -169,7 +169,7 @@ impl Directory {
         self.read().fixed.iter().any(|f| f == id)
     }
 
-    /// Whether a secure remote AE can be called: pacs-rs has TLS to call it with.
+    /// Whether a secure remote AE can be called: this server has TLS to call it with.
     pub fn speaks_tls(&self) -> bool {
         self.read().client_tls.is_some()
     }

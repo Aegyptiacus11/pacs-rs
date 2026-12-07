@@ -92,9 +92,9 @@ pub fn description() -> OpenApi {
         .into_iter()
         .map(|(path, item)| (path.replace("{*", "{"), item))
         .collect();
-    let mut info = Info::new("pacs-rs", env!("CARGO_PKG_VERSION"));
+    let mut info = Info::new(pacs_core::product::PRODUCT, env!("CARGO_PKG_VERSION"));
     info.description = Some(
-        "The REST API of pacs-rs: patients, studies, series and instances by identifier. \
+        "The REST API of this server: patients, studies, series and instances by identifier. \
          With the login on, every request carries `Authorization: Bearer <access token>`."
             .to_owned(),
     );

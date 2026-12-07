@@ -59,6 +59,7 @@ import { first, num, tag } from "@/lib/pixels";
 import { authHeaders } from "@/lib/session";
 import { fetchAnnotations, saveAnnotations } from "@/viewer/annotations";
 import { contourCut, OverlayError, readOverlay, segOnImages, topSegments, type Layer, type Plane as ImagePlane, type Rgb, type Roi } from "@/viewer/segmentation";
+import { PRODUCT } from "@/lib/product";
 
 /** Cornerstone holds a quick click for 400 ms, in case a second one makes it a double click,
  * before it acts on it; what a tap began is there to be dropped after that. */
@@ -157,10 +158,10 @@ export const LAYOUTS = [
   { name: "2 × 3", cols: 3, rows: 2 },
 ] as const;
 
-const ENGINE = "pacs-rs";
-const STACK_GROUP = "pacs-rs-stack";
-const MPR_GROUP = "pacs-rs-mpr";
-const VR_GROUP = "pacs-rs-3d";
+const ENGINE = PRODUCT;
+const STACK_GROUP = `${PRODUCT}-stack`;
+const MPR_GROUP = `${PRODUCT}-mpr`;
+const VR_GROUP = `${PRODUCT}-3d`;
 const PLANE_COLOR: Record<string, string> = { axial: "rgb(232, 84, 84)", sagittal: "rgb(92, 196, 120)", coronal: "rgb(96, 150, 255)" };
 
 // How images are drawn. "gpu": WebGL, the image copied to the page as usual. "readback":
@@ -169,7 +170,7 @@ const PLANE_COLOR: Record<string, string> = { axial: "rgb(232, 84, 84)", sagitta
 // name", "texture is not a shared image"). "cpu": no WebGL at all, so no MPR. Kept in this
 // browser; the viewer moves one step down by itself when an image comes out blank.
 export type RenderingMode = "gpu" | "readback" | "cpu";
-const RENDER_KEY = "pacs-rs-rendering-mode";
+const RENDER_KEY = `${PRODUCT}-rendering-mode`;
 export function renderingMode(): RenderingMode {
   try {
     const m = localStorage.getItem(RENDER_KEY);
@@ -183,11 +184,11 @@ export function setRenderingMode(mode: RenderingMode) {
     if (mode === "gpu") localStorage.removeItem(RENDER_KEY);
     else localStorage.setItem(RENDER_KEY, mode);
     // the first version's flag, which went straight to the CPU
-    localStorage.removeItem("pacs-rs-rendering");
+    localStorage.removeItem(`${PRODUCT}-rendering`);
   } catch {}
 }
 try {
-  localStorage.removeItem("pacs-rs-rendering");
+  localStorage.removeItem(`${PRODUCT}-rendering`);
 } catch {}
 
 // Which canvases have a WebGL context: those are the ones Cornerstone renders on, off screen.

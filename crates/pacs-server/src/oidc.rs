@@ -4,7 +4,7 @@
 //! The provider is then the only way in for people: `POST /auth/login` is refused, and so is
 //! every password. Whoever the provider lets through gets an account at their first sign-in,
 //! with the role `PACS_OIDC_ROLE`; the addresses of `PACS_OIDC_ADMINS`, when the provider
-//! says it verified them, get `admin`. After that, pacs-rs gives the same session as after a
+//! says it verified them, get `admin`. After that, this server gives the same session as after a
 //! password: an access token, and the refresh cookie that `/auth/refresh` rotates.
 //!
 //! ```text

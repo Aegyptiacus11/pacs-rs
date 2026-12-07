@@ -1,5 +1,5 @@
 //! C-STORE SCU (PS3.4 Annex B; PS3.7 9.1.1, 9.3.1): instances of the archive sent to another
-//! AE, as the sub-operations of a C-MOVE or of a C-GET are, or on pacs-rs's own initiative
+//! AE, as the sub-operations of a C-MOVE or of a C-GET are, or on this server's own initiative
 //! ([`send_instances`]).
 //!
 //! An instance goes in the transfer syntax it is stored in when the peer accepts that one,
@@ -145,7 +145,7 @@ fn rewritten(file: &[u8], target: &str) -> Result<Vec<u8>, SendError> {
 ///
 /// The context of the stored transfer syntax first: the file goes as it is. Else an
 /// uncompressed one, Explicit before Implicit VR Little Endian, with the pixel data decoded
-/// when it is stored compressed. Else a compressed one pacs-rs can encode.
+/// when it is stored compressed. Else a compressed one this server can encode.
 pub fn encoded(
     accepted: &[Accepted],
     file: &[u8],
@@ -247,7 +247,7 @@ pub fn stored(response: &Command, message_id: u16) -> Result<Status, SendError> 
     }
 }
 
-/// An association pacs-rs opened to send instances on.
+/// An association this server opened to send instances on.
 pub struct Sender {
     link: Link,
     accepted: Vec<Accepted>,
@@ -327,7 +327,7 @@ impl Sender {
 pub type Prepared =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, String>> + Send>>;
 
-/// Send `instances` of `archive` to `remote`, as `calling`, on one association: pacs-rs
+/// Send `instances` of `archive` to `remote`, as `calling`, on one association: this server
 /// sending without being asked, from its REST API or by a rule. Each file goes through
 /// `prepare` on its way (a result re-identified for write-back); one it refuses is not sent. Each instance sent, refused
 /// or not sent goes to `on_progress` with the counts so far, whose `Break` stops before the

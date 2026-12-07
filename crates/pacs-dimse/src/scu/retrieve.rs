@@ -1,5 +1,5 @@
 //! C-MOVE SCU at study level, Study Root or Patient Root (PS3.4 C.4.2.2, C.6; PS3.7 9.1.4,
-//! 9.3.4): the remote AE is asked to send studies to a destination AE, which for pacs-rs is
+//! 9.3.4): the remote AE is asked to send studies to a destination AE, which for this server is
 //! itself, by C-STORE sub-operations on another association; its Pending responses count
 //! them as they go, and C-CANCEL-MOVE-RQ stops it.
 
@@ -55,7 +55,7 @@ fn failure_text(status: &Status, comment: &Option<String>, destination: &str) ->
     let mut text = if *status == Status::MOVE_DESTINATION_UNKNOWN {
         format!(
             "the remote AE does not know the move destination {destination}; it has to be \
-             registered there with pacs-rs's host and port ({status})"
+             registered there with this server's host and port ({status})"
         )
     } else {
         format!("the remote AE answered {status}")
@@ -107,7 +107,7 @@ pub struct MoveOutcome {
     pub progress: Progress,
     /// Failed SOP Instance UID List (0008,0058), from a Warning or Cancel response.
     pub failed_instances: Vec<String>,
-    /// Whether pacs-rs sent C-CANCEL-MOVE-RQ because the caller stopped.
+    /// Whether this server sent C-CANCEL-MOVE-RQ because the caller stopped.
     pub cancelled: bool,
 }
 

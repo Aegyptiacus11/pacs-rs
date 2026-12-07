@@ -1,15 +1,22 @@
 # pacs-server: a static musl binary on an empty image, with only the CA bundle that S3 over
 # HTTPS needs. Runs as an unprivileged user; index and files in /data.
 
+# The product's name the build writes where the server names itself (docs/building.md,
+# "Another name"): `--build-arg PACS_PRODUCT_NAME=...`, e.g. for a double-blind review.
+ARG PACS_PRODUCT_NAME=pacs-rs
+
 # The web interface (ui/), built here and embedded in the binary by build.rs.
 FROM node:24.22.0-alpine3.24 AS ui
+ARG PACS_PRODUCT_NAME
 WORKDIR /ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY ui/ ./
-RUN npm run build
+RUN VITE_PRODUCT_NAME="$PACS_PRODUCT_NAME" npm run build
 
 FROM rust:1.99.1-alpine3.24 AS build
+ARG PACS_PRODUCT_NAME
+ENV PACS_PRODUCT_NAME=$PACS_PRODUCT_NAME
 # gcc for the C some crates build (mimalloc, SQLite, ring), linked in statically.
 RUN apk add --no-cache musl-dev gcc
 WORKDIR /src

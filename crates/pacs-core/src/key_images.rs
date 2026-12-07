@@ -93,7 +93,11 @@ pub fn key_object_selection(new: &NewKeyImages, images: &[KeyImage]) -> Result<V
         (tags::SERIES_INSTANCE_UID, VR::UI, new.series_uid.to_owned()),
         (tags::SERIES_NUMBER, VR::IS, new.series_number.to_string()),
         (tags::SERIES_DESCRIPTION, VR::LO, "Key images".to_owned()),
-        (tags::MANUFACTURER, VR::LO, "pacs-rs".to_owned()),
+        (
+            tags::MANUFACTURER,
+            VR::LO,
+            crate::product::PRODUCT.to_owned(),
+        ),
         (tags::INSTANCE_NUMBER, VR::IS, "1".to_owned()),
         (tags::CONTENT_DATE, VR::DA, new.date.to_owned()),
         (tags::CONTENT_TIME, VR::TM, new.time.to_owned()),

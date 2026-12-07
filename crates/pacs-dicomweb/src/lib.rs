@@ -1,4 +1,4 @@
-//! DICOMweb for pacs-rs (PS3.18): QIDO-RS search, WADO-RS retrieve and STOW-RS store.
+//! DICOMweb for this server (PS3.18): QIDO-RS search, WADO-RS retrieve and STOW-RS store.
 //!
 //! [`router`] serves the DICOMweb root at `/`; nest it under a prefix to mount it
 //! elsewhere, and set [`Config::base_url`] to the public address of that root so that

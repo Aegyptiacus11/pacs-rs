@@ -1,4 +1,4 @@
-//! DICOM instances as pacs-rs stores and indexes them.
+//! DICOM instances as this server stores and indexes them.
 //!
 //! An instance arrives as a DICOM Part 10 file (preamble optional). [`Instance::from_bytes`]
 //! parses it and pulls out the identifiers the index is keyed on: study, series and SOP
@@ -21,6 +21,7 @@ mod made;
 pub mod main_tags;
 pub mod metrics;
 pub mod patient;
+pub mod product;
 pub mod public_ids;
 #[cfg(feature = "real")]
 pub mod real;

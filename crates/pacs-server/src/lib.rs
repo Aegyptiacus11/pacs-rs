@@ -1,4 +1,4 @@
-//! The pacs-rs server: settings, assembly of the HTTP application, and serving it.
+//! The server: settings, assembly of the HTTP application, and serving it.
 //!
 //! Settings come from flags or `PACS_*` environment variables. Secrets (the S3 keys) come
 //! only from the environment, or from a file named by the variable with `_FILE` appended
@@ -44,7 +44,11 @@ mod ui;
 mod worklist;
 
 #[derive(Debug, Clone, Parser)]
-#[command(name = "pacs-server", version, about = "pacs-rs: a PACS in Rust")]
+#[command(
+    name = "pacs-server",
+    version,
+    about = "A PACS: DICOMweb, a REST API and DIMSE"
+)]
 pub struct Settings {
     /// Address to listen on.
     #[arg(long, env = "PACS_LISTEN", default_value = "127.0.0.1:8080")]
@@ -142,7 +146,7 @@ pub struct Settings {
 
     /// Windows: the name of the service for --install-service, --uninstall-service and
     /// --windows-service.
-    #[arg(long, default_value = "pacs-rs")]
+    #[arg(long, default_value = pacs_core::product::PRODUCT)]
     pub service_name: String,
 
     /// Check every stored file against the index (its size and SHA-256), say what failed,
@@ -215,14 +219,14 @@ pub struct Settings {
     #[arg(long, env = "PACS_AUTH_COOKIE_SECURE", default_value_t = true, action = clap::ArgAction::Set)]
     pub auth_cookie_secure: bool,
 
-    /// The path of the refresh cookie as the browser sees it, when a proxy serves pacs-rs
+    /// The path of the refresh cookie as the browser sees it, when a proxy serves this server
     /// under a prefix, e.g. `/pacs/auth`. By default `/auth`.
     #[arg(long, env = "PACS_AUTH_COOKIE_PATH")]
     pub auth_cookie_path: Option<String>,
 
     /// The name this server gives itself in the access tokens of tools: their issuer (`iss`)
     /// and audience (`aud`), and what a tool may name as `resource` when it asks for one.
-    #[arg(long, env = "PACS_AUTH_ISSUER", default_value = "pacs-rs")]
+    #[arg(long, env = "PACS_AUTH_ISSUER", default_value = pacs_core::product::PRODUCT)]
     pub auth_issuer: String,
 
     /// Sign in through this OpenID provider (its issuer, exactly as its discovery document
@@ -304,7 +308,7 @@ pub struct Settings {
     pub audit_file: Option<PathBuf>,
 
     /// The name this server reports under in its audit messages (`AuditSourceID`).
-    #[arg(long, env = "PACS_AUDIT_SOURCE_ID", default_value = "pacs-rs")]
+    #[arg(long, env = "PACS_AUDIT_SOURCE_ID", default_value = pacs_core::product::PRODUCT)]
     pub audit_source_id: String,
 
     /// Send the audit trail to this audit record repository as well, over TLS: `host` or
@@ -316,7 +320,7 @@ pub struct Settings {
     #[arg(long, env = "PACS_AUDIT_REPOSITORY_CA_FILE")]
     pub audit_repository_ca_file: Option<PathBuf>,
 
-    /// The certificate pacs-rs shows the repository, with its chain (PEM), and
+    /// The certificate this server shows the repository, with its chain (PEM), and
     #[arg(long, env = "PACS_AUDIT_REPOSITORY_CERT_FILE")]
     pub audit_repository_cert_file: Option<PathBuf>,
 
@@ -329,15 +333,15 @@ pub struct Settings {
     #[arg(long, env = "PACS_DIMSE_LISTEN")]
     pub dimse_listen: Option<SocketAddr>,
 
-    /// pacs-rs's AE title: what remote AEs call it, and what it calls them as.
-    #[arg(long, env = "PACS_DIMSE_AE_TITLE", default_value = "PACSRS")]
+    /// This server's AE title: what remote AEs call it, and what it calls them as.
+    #[arg(long, env = "PACS_DIMSE_AE_TITLE", default_value = pacs_core::product::DEFAULT_AE_TITLE)]
     pub dimse_ae_title: AeTitle,
 
     /// Further AE titles accepted on the same port, comma-separated.
     #[arg(long, env = "PACS_DIMSE_EXTRA_AE_TITLES", value_delimiter = ',')]
     pub dimse_extra_ae_titles: Vec<AeTitle>,
 
-    /// The AEs pacs-rs can call, comma-separated, each `id=AE_TITLE@host:port`; the id names
+    /// The AEs this server can call, comma-separated, each `id=AE_TITLE@host:port`; the id names
     /// it in the REST API (`/modalities/{id}`).
     #[arg(long, env = "PACS_DIMSE_REMOTES", value_delimiter = ',')]
     pub dimse_remotes: Vec<RemoteAe>,
@@ -355,7 +359,7 @@ pub struct Settings {
     #[arg(long, env = "PACS_DIMSE_MOVE_DESTINATIONS", value_delimiter = ',')]
     pub dimse_move_destinations: Vec<String>,
 
-    /// What some of pacs-rs's AE titles offer, comma-separated, each
+    /// What some of this server's AE titles offer, comma-separated, each
     /// `AE_TITLE=service+service[/syntax|syntax]`: the services among verification, storage,
     /// find, move and get, the transfer syntaxes by UID or `uncompressed`. An AE title not
     /// listed offers every service in every transfer syntax.
@@ -368,7 +372,7 @@ pub struct Settings {
     pub dimse_spool_from: usize,
 
     /// Where those data sets are written; the system's temporary folder unless set. Checked
-    /// at start when pacs-rs listens for DIMSE.
+    /// at start when this server listens for DIMSE.
     #[arg(long, env = "PACS_DIMSE_SPOOL_DIR")]
     pub dimse_spool_dir: Option<PathBuf>,
 
@@ -396,12 +400,12 @@ pub struct Settings {
     pub quarantine: Option<String>,
 
     /// Seconds to wait between two C-MOVE responses: a remote AE may send none while it sends
-    /// a large study to pacs-rs.
+    /// a large study to this server.
     #[arg(long, env = "PACS_DIMSE_MOVE_TIMEOUT", default_value_t = 600)]
     pub dimse_move_timeout: u64,
 
-    /// pacs-rs's certificate for DIMSE over TLS, with its chain (PEM). With it and its key
-    /// the DIMSE port speaks TLS only, and pacs-rs shows this certificate to the remote AEs
+    /// This server's certificate for DIMSE over TLS, with its chain (PEM). With it and its key
+    /// the DIMSE port speaks TLS only, and this server shows this certificate to the remote AEs
     /// it calls over TLS.
     #[arg(long, env = "PACS_DIMSE_TLS_CERT_FILE")]
     pub dimse_tls_cert_file: Option<PathBuf>,
@@ -410,7 +414,7 @@ pub struct Settings {
     #[arg(long, env = "PACS_DIMSE_TLS_KEY_FILE")]
     pub dimse_tls_key_file: Option<PathBuf>,
 
-    /// The certificate authorities (PEM) pacs-rs accepts its DIMSE peers by: the callers'
+    /// The certificate authorities (PEM) this server accepts its DIMSE peers by: the callers'
     /// certificates, and those of the remote AEs it calls over TLS.
     #[arg(long, env = "PACS_DIMSE_TLS_CA_FILE")]
     pub dimse_tls_ca_file: Option<PathBuf>,
@@ -1025,7 +1029,7 @@ pub fn dimse_config(settings: &Settings) -> anyhow::Result<pacs_dimse::Config> {
     for capabilities in &settings.dimse_capabilities {
         if !own.contains(&capabilities.ae_title) {
             bail!(
-                "PACS_DIMSE_CAPABILITIES names {}, which is not one of pacs-rs's AE titles (PACS_DIMSE_AE_TITLE, PACS_DIMSE_EXTRA_AE_TITLES, a project's)",
+                "PACS_DIMSE_CAPABILITIES names {}, which is not one of this server's AE titles (PACS_DIMSE_AE_TITLE, PACS_DIMSE_EXTRA_AE_TITLES, a project's)",
                 capabilities.ae_title
             );
         }

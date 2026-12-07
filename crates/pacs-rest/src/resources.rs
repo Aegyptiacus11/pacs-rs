@@ -526,7 +526,7 @@ pub(crate) async fn instance(
 
 /// An instance's DICOM file.
 ///
-/// The file as stored: in JPEG-LS Lossless when pacs-rs compressed it on the way in. DICOMweb
+/// The file as stored: in JPEG-LS Lossless when this server compressed it on the way in. DICOMweb
 /// retrieves it in another transfer syntax.
 #[utoipa::path(
     get,

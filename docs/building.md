@@ -184,3 +184,23 @@ it to the program: every setting the program takes must be on the page, every va
 the page must be one the program reads, and a default written on the page in code style must
 be the program's. After adding a setting, the test says what the page lacks.
 
+
+## Another name
+
+What the server calls itself is fixed when it is built, by `PACS_PRODUCT_NAME` (default
+`pacs-rs`): 1 to 16 letters, digits, `-` and `_`. A build for a double-blind review, say,
+names nothing of the project:
+
+```bash
+docker build --build-arg PACS_PRODUCT_NAME=PACS -t pacs:review .
+PACS_PRODUCT_NAME=PACS cargo build --release -p pacs-server      # without Docker; build ui/ with VITE_PRODUCT_NAME=PACS first
+```
+
+The name goes where a program names itself: the Manufacturer of the key-image notes and
+documents the server makes, its Implementation Version Name (`PACS 0.17.0`; with the version,
+16 characters at most), its default AE title (the name in capitals, letters and digits only:
+`PACS`), the agent of its HTTP warnings, the title of its API's description, the defaults of
+`PACS_AUTH_ISSUER`, `PACS_AUDIT_SOURCE_ID` and the Windows service, and the prefix of what the
+web interface keeps in the browser. Messages, help and the API's descriptions say "this
+server". An install built under one name keeps what it stored when it is rebuilt under another;
+only the browser's saved settings start afresh.

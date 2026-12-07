@@ -1,4 +1,4 @@
-//! DIMSE for pacs-rs, on dicom-ul's associations: C-ECHO, C-STORE, C-FIND and C-MOVE, each
+//! DIMSE for this server, on dicom-ul's associations: C-ECHO, C-STORE, C-FIND and C-MOVE, each
 //! as SCP and as SCU, and C-GET as SCP.
 //!
 //! Behaviour follows DICOM 2026d: messages and statuses from PS3.7 (6.3, 9.1, 9.3, Annexes
@@ -50,24 +50,24 @@ pub const EXPLICIT_VR_LE: &str = "1.2.840.10008.1.2.1";
 /// The Verification SOP Class (PS3.4 A.4).
 pub const VERIFICATION: &str = "1.2.840.10008.1.1";
 
-/// pacs-rs's Implementation Class UID, written into the file meta information of what it
+/// This server's Implementation Class UID, written into the file meta information of what it
 /// receives (PS3.10 7.1). A UUID-derived UID (PS3.5 B.2). Association negotiation still
-/// carries dicom-ul's own, which pacs-rs cannot set.
+/// carries dicom-ul's own, which this server cannot set.
 pub const IMPLEMENTATION_CLASS_UID: &str = "2.25.198281755599061360028760269505564383885";
 
 /// Implementation Version Name (SH, at most 16 characters).
-pub const IMPLEMENTATION_VERSION_NAME: &str = concat!("PACS-RS ", env!("CARGO_PKG_VERSION"));
+pub const IMPLEMENTATION_VERSION_NAME: &str = pacs_core::product::IMPLEMENTATION_VERSION_NAME;
 
-/// What pacs-rs's DIMSE side is configured with.
+/// What this server's DIMSE side is configured with.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// pacs-rs's own AE title: the calling AE title of its requests, and a called AE title
+    /// This server's own AE title: the calling AE title of its requests, and a called AE title
     /// it accepts.
     pub ae_title: AeTitle,
     /// Further called AE titles accepted on the same port, with the same presentation
     /// contexts.
     pub extra_ae_titles: Vec<AeTitle>,
-    /// The AEs pacs-rs can call, and those instances may be sent to (the destinations a
+    /// The AEs this server can call, and those instances may be sent to (the destinations a
     /// C-MOVE may name: none unless set, as an archive this server only reads from is among
     /// the remotes too, and must not be written to because someone asked). Shared and live:
     /// a clone of the configuration sees what is changed in it.
@@ -87,7 +87,7 @@ pub struct Config {
     /// memory does not grow with it; `None` keeps every data set in memory, up to
     /// `max_data_set_bytes`.
     pub spool: Option<SpoolTo>,
-    /// What some of pacs-rs's AE titles offer, each of its own: services and transfer
+    /// What some of this server's AE titles offer, each of its own: services and transfer
     /// syntaxes. An AE title not listed offers every service in every transfer syntax.
     pub capabilities: Vec<Capabilities>,
     /// With it, the listener speaks TLS and nothing else (PS3.15 B.12): a connection that

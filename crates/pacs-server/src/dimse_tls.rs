@@ -1,5 +1,5 @@
 //! TLS for DIMSE, from the settings: what the listener accepts callers with, and what
-//! pacs-rs calls remote AEs with.
+//! This server calls remote AEs with.
 //!
 //! The rules are those of the BCP 195 RFC 8996, 9325 TLS Secure Transport Connection
 //! Profile (PS3.15 B.12): TLS 1.2 and 1.3 and nothing older, 1.3 preferred, no cipher suite
@@ -21,7 +21,7 @@ use crate::{ClientAuth, Settings};
 
 /// The TLS of the DIMSE side.
 pub(crate) struct DimseTls {
-    /// For the listener; none when pacs-rs has no certificate, and the port is plain.
+    /// For the listener; none when this server has no certificate, and the port is plain.
     pub listener: Option<Arc<ServerConfig>>,
     /// For the remote AEs reached over TLS; none when there is none.
     pub caller: Option<ClientTls>,

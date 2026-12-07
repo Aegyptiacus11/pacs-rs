@@ -103,7 +103,11 @@ pub fn encapsulated_pdf(new: &NewDocument, pdf: &[u8]) -> Result<Vec<u8>, Error>
         (tags::SERIES_INSTANCE_UID, VR::UI, new.series_uid.to_owned()),
         (tags::SERIES_NUMBER, VR::IS, new.series_number.to_string()),
         (tags::SERIES_DESCRIPTION, VR::LO, description),
-        (tags::MANUFACTURER, VR::LO, "pacs-rs".to_owned()),
+        (
+            tags::MANUFACTURER,
+            VR::LO,
+            crate::product::PRODUCT.to_owned(),
+        ),
         (tags::CONVERSION_TYPE, VR::CS, "WSD".to_owned()),
         (tags::INSTANCE_NUMBER, VR::IS, "1".to_owned()),
         (tags::CONTENT_DATE, VR::DA, new.date.to_owned()),

@@ -1,6 +1,6 @@
 [package]
 name = "pacs-server"
-description = "The pacs-rs server: DICOMweb over HTTP, files on disk or in S3, a SQLite index"
+description = "The server: DICOMweb over HTTP, files on disk or in S3, a SQLite index"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

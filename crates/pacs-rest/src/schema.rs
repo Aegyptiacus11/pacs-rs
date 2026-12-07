@@ -17,7 +17,7 @@ pub struct Patient {
     /// The patient's identifier: the SHA-1 of the Patient ID.
     #[serde(rename = "ID")]
     pub id: String,
-    /// Always `false`: pacs-rs never removes a patient to make room.
+    /// Always `false`: this server never removes a patient to make room.
     pub is_protected: bool,
     /// Always `false` for now.
     pub is_stable: bool,
@@ -63,7 +63,7 @@ pub struct Study {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields, rename_all = "PascalCase")]
 pub struct Series {
-    /// Always `null`: pacs-rs does not work out how many instances a series should have.
+    /// Always `null`: this server does not work out how many instances a series should have.
     #[schema(required)]
     pub expected_number_of_instances: Option<i64>,
     /// The series' identifier: the SHA-1 of `PatientID|StudyInstanceUID|SeriesInstanceUID`.
@@ -91,7 +91,7 @@ pub struct Series {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields, rename_all = "PascalCase")]
 pub struct Instance {
-    /// Bytes of the file as stored, which is smaller than the file sent when pacs-rs
+    /// Bytes of the file as stored, which is smaller than the file sent when this server
     /// compressed it.
     pub file_size: i64,
     /// The instance's identifier: the SHA-1 of

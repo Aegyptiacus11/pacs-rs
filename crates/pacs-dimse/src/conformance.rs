@@ -1,10 +1,11 @@
-//! The DICOM Conformance Statement (PS3.2) of pacs-rs's DIMSE side, written from what the
+//! The DICOM Conformance Statement (PS3.2) of this server's DIMSE side, written from what the
 //! code negotiates: the services of the SCP's registry and their SOP classes, the transfer
 //! syntaxes the build reads, what each SCU proposes, the keys of C-FIND. The prose around them
 //! is the behaviour the code has and its tests hold. `cargo run -p pacs-dimse --example
 //! conformance` writes `docs/conformance.md`; a test fails when the file is not what this
 //! writes.
 
+use pacs_core::product::{DEFAULT_AE_TITLE, PRODUCT};
 use std::fmt::Write;
 
 use dicom_core::dictionary::DataDictionary;
@@ -22,7 +23,7 @@ use crate::{
     VERIFICATION,
 };
 
-/// The name of a SOP class pacs-rs serves.
+/// The name of a SOP class this server serves.
 fn sop_name(uid: &str) -> &'static str {
     match uid {
         VERIFICATION => "Verification",
@@ -73,9 +74,9 @@ pub fn statement() -> String {
     };
     line(w, "# Conformance Statement");
     line(w, "");
-    line(
+    let _ = writeln!(
         w,
-        "The DICOM Conformance Statement of pacs-rs's network services (PS3.2), written by the code",
+        "The DICOM Conformance Statement of {PRODUCT}'s network services (PS3.2), written by the code",
     );
     line(
         w,
@@ -96,15 +97,15 @@ pub fn statement() -> String {
     line(w, "|---|---|");
     let _ = writeln!(
         w,
-        "| Implementation Class UID | `{IMPLEMENTATION_CLASS_UID}`, in the files pacs-rs writes |"
+        "| Implementation Class UID | `{IMPLEMENTATION_CLASS_UID}`, in the files {PRODUCT} writes |"
     );
     let _ = writeln!(
         w,
         "| Implementation Version Name | `{IMPLEMENTATION_VERSION_NAME}` |"
     );
-    line(
+    let _ = writeln!(
         w,
-        "| On associations | the Implementation Class UID and Version Name of dicom-ul, the library pacs-rs negotiates with, which does not let them be set |",
+        "| On associations | the Implementation Class UID and Version Name of dicom-ul, the library {PRODUCT} negotiates with, which does not let them be set |",
     );
     let _ = writeln!(
         w,
@@ -148,9 +149,9 @@ pub fn statement() -> String {
     line(w, "");
     line(w, "## Application entities");
     line(w, "");
-    line(
+    let _ = writeln!(
         w,
-        "One listener (`PACS_DIMSE_LISTEN`) answers pacs-rs's AE title (`PACS_DIMSE_AE_TITLE`, `PACSRS`",
+        "One listener (`PACS_DIMSE_LISTEN`) answers {PRODUCT}'s AE title (`PACS_DIMSE_AE_TITLE`, `{DEFAULT_AE_TITLE}`",
     );
     line(
         w,
@@ -391,9 +392,9 @@ pub fn statement() -> String {
     line(w, "");
     line(w, "## Character sets");
     line(w, "");
-    line(
+    let _ = writeln!(
         w,
-        "Data sets are kept in the Specific Character Set they came in. Identifiers pacs-rs writes are",
+        "Data sets are kept in the Specific Character Set they came in. Identifiers {PRODUCT} writes are",
     );
     line(w, "in ISO_IR 192 (UTF-8) when a value is not ASCII.");
     line(w, "");

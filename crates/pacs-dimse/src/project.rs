@@ -151,7 +151,7 @@ struct Originals {
 
 /// The de-identified file: the data set by the profile, in the transfer syntax it came in,
 /// behind File Meta Information written anew (PS3.15 E.1.1: the original's, AE titles and
-/// all, must not leak) with the new SOP Class and Instance UIDs and pacs-rs's implementation.
+/// all, must not leak) with the new SOP Class and Instance UIDs and this server's implementation.
 fn deidentify_file(file: &[u8], profile: &Profile, keys: &Keys) -> Result<Done, ProjectError> {
     let object = OpenFileOptions::new()
         .read_preamble(dicom_object::file::ReadPreamble::Auto)

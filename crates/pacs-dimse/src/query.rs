@@ -1,5 +1,5 @@
 //! A study-level query of the Study Root Query/Retrieve Information Model (PS3.4 C.6.2.1.2):
-//! the keys pacs-rs searches by, checked against the matching rules of PS3.4 C.2.2.2, the
+//! the keys this server searches by, checked against the matching rules of PS3.4 C.2.2.2, the
 //! Request Identifier they make (C.4.1.1.3.1), and the filtering an SCU applies to what
 //! comes back (C.4.1.2.1).
 
@@ -395,7 +395,7 @@ pub fn wildcard_match(pattern: &str, value: &str, ignore_case: bool) -> bool {
     p[pi..].iter().all(|c| *c == '*')
 }
 
-/// A Response Identifier as DICOM JSON (PS3.18 F.2), values cleaned as pacs-rs's own
+/// A Response Identifier as DICOM JSON (PS3.18 F.2), values cleaned as this server's own
 /// DICOMweb answers are.
 pub fn to_json(identifier: &InMemDicomObject) -> serde_json::Value {
     let mut value = dicom_json::to_value(identifier).unwrap_or(serde_json::Value::Null);

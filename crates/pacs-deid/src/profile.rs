@@ -1,6 +1,6 @@
 //! A de-identification profile: the Basic Application Level Confidentiality Profile, the
 //! Options a project chose, and what it changes on top. Read from JSON, so each deployment
-//! writes its own; [`Profile::check`] refuses what pacs-rs cannot do.
+//! writes its own; [`Profile::check`] refuses what this server cannot do.
 
 use serde::Deserialize;
 
@@ -133,7 +133,7 @@ pub struct Override {
 }
 
 /// Instances kept out of the archive, in quarantine, rather than de-identified: those that
-/// may carry identification pacs-rs cannot remove (PS3.15 E.1.1: burned-in pixel data,
+/// may carry identification this server cannot remove (PS3.15 E.1.1: burned-in pixel data,
 /// structured content, graphics, encapsulated documents).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -257,7 +257,7 @@ impl Profile {
         Ok(profile)
     }
 
-    /// Refuse Options pacs-rs does not implement, and contradictions.
+    /// Refuse Options this server does not implement, and contradictions.
     pub fn check(&self) -> Result<(), ProfileError> {
         for opt in &self.options {
             if matches!(

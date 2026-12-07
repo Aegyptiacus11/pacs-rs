@@ -2,9 +2,10 @@
 // and calls `applyTheme` when it closes, to put the chosen one back.
 
 import { useEffect, useState } from "react";
+import { PRODUCT } from "@/lib/product";
 
 export type Theme = "light" | "dark" | "system";
-const KEY = "pacs-rs-theme";
+const KEY = `${PRODUCT}-theme`;
 const media = matchMedia("(prefers-color-scheme: dark)");
 
 export function savedTheme(): Theme {

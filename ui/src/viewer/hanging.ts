@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { authFetch } from "@/lib/session";
 import { sortSeries } from "@/lib/studies";
 import { LAYOUTS } from "@/viewer/controller";
+import { PRODUCT } from "@/lib/product";
 
 export type SeriesRule = {
   from: "current" | "prior";
@@ -83,8 +84,8 @@ export const BUILTIN: Protocol[] = [
 /** The page is /ui/; the protocols are /ui/api/protocols. */
 const PROTOCOLS = new URL("api/protocols", location.href);
 /** Where this browser kept its own before the server did; moved up once. */
-const OLD_KEY = "pacs-rs-protocols";
-const AUTO_KEY = "pacs-rs-protocols-auto";
+const OLD_KEY = `${PRODUCT}-protocols`;
+const AUTO_KEY = `${PRODUCT}-protocols-auto`;
 
 async function send(method: string, id: string, body?: Protocol) {
   const response = await authFetch(new URL(`api/protocols/${encodeURIComponent(id)}`, location.href), {
