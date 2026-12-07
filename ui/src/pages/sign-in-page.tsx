@@ -38,7 +38,7 @@ export function SignInPage() {
     <div className="grid min-h-dvh place-items-center bg-background p-6">
       <div className="w-full max-w-sm">
         {throughProvider ? <ProviderCard /> : <PasswordCard />}
-        <p className="mt-4 text-center text-xs text-muted-foreground">pacs-rs {config.version}</p>
+        <p className="mt-4 text-center text-xs text-muted-foreground">Version {config.version}</p>
       </div>
     </div>
   );
@@ -50,7 +50,7 @@ function ProviderCard() {
   return (
     <div className="rounded-xl border bg-card p-7">
       <Logo className="size-7" />
-      <h1 className="mt-5 text-lg font-semibold tracking-tight">Sign in to pacs-rs</h1>
+      <h1 className="mt-5 text-lg font-semibold tracking-tight">Sign in</h1>
       <p className="mt-2 text-sm text-muted-foreground">You sign in with your organisation's account.</p>
       <p role="alert" className="mt-4 min-h-5 text-sm text-destructive">
         {failed}
@@ -87,7 +87,7 @@ function PasswordCard() {
   return (
     <form onSubmit={submit} className="rounded-xl border bg-card p-7" noValidate>
       <Logo className="size-7" />
-      <h1 className="mt-5 text-lg font-semibold tracking-tight">Sign in to pacs-rs</h1>
+      <h1 className="mt-5 text-lg font-semibold tracking-tight">Sign in</h1>
       <div className="mt-6 grid gap-4">
         <label className="grid gap-1.5 text-sm font-medium">
           Login

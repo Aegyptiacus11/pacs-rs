@@ -92,8 +92,9 @@ pub(super) async fn studies(
         warnings.push(format!("more studies match than the limit of {limit}"));
     }
     if outcome.optional_keys_unsupported {
-        warnings
-            .push("the archive did not match on every key; pacs-rs filtered what it could".into());
+        warnings.push(
+            "the archive did not match on every key; this server filtered what it could".into(),
+        );
     }
     if !more && outcome.status != pacs_dimse::Status::SUCCESS {
         warnings.push(format!(

@@ -220,7 +220,7 @@ pub struct Profile {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProfileError {
-    #[error("{0:?} is not implemented by pacs-rs; leave it out, and quarantine what needs it")]
+    #[error("{0:?} is not implemented by this server; leave it out, and quarantine what needs it")]
     Unsupported(Opt),
     #[error("full dates and modified dates are two exclusive options (PS3.15 E.3.6)")]
     BothDateOptions,

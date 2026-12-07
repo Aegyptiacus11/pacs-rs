@@ -42,7 +42,7 @@ function ServerStatus() {
           Offline
         </span>
       </TooltipTrigger>
-      <TooltipContent>pacs-rs does not answer; retrying every 15 seconds</TooltipContent>
+      <TooltipContent>The server does not answer; retrying every 15 seconds</TooltipContent>
     </Tooltip>
   );
 }
@@ -88,12 +88,12 @@ function RailItem({ label, Icon, active, to }: { label: string; Icon: typeof Use
 export function AppRail({ route }: { route: Route }) {
   return (
     <nav
-      aria-label="pacs-rs"
+      aria-label="Main"
       className="flex h-16 w-full shrink-0 items-center justify-around gap-1 border-t bg-card md:h-auto md:w-[72px] md:flex-col md:justify-start md:border-t-0 md:border-r md:pb-3"
     >
       {/* as tall as the top bar, its line carried across */}
       <div className="mb-2 hidden h-14 w-full shrink-0 place-items-center border-b md:grid">
-        <a href={href.studies()} aria-label="pacs-rs: the studies" className="grid size-10 place-items-center rounded-lg hover:bg-accent">
+        <a href={href.studies()} aria-label="The studies" className="grid size-10 place-items-center rounded-lg hover:bg-accent">
           <Logo className="size-6" />
         </a>
       </div>
@@ -127,7 +127,7 @@ export function AppHeader({ route }: { route: Route }) {
   }, []);
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 md:gap-4 md:px-5">
-      <span className="hidden w-32 shrink-0 font-semibold tracking-tight md:block">pacs-rs</span>
+      <span className="hidden w-32 shrink-0 font-semibold tracking-tight md:block">PACS</span>
       <GlobalSearch page={route.page === "patients" ? "patients" : "studies"} className="mx-auto w-full max-w-xl" />
       <div className="flex shrink-0 items-center justify-end gap-1 md:w-32 md:gap-2">
         <ServerStatus />

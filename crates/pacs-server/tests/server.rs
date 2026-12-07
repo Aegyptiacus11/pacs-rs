@@ -189,7 +189,7 @@ async fn web_interface_at_ui_unless_turned_off() {
     );
     let csp = headers["content-security-policy"].to_str().unwrap();
     assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
-    assert!(String::from_utf8_lossy(&body).contains("<title>pacs-rs</title>"));
+    assert!(String::from_utf8_lossy(&body).contains("<title>PACS</title>"));
 
     let (status, _, body) = call(&with_ui, get("/ui/config.json")).await;
     assert_eq!(status, StatusCode::OK);
