@@ -84,6 +84,7 @@ import { PdfDialog, type OpenDocument } from "@/components/pdf-dialog";
 import { isDocument } from "@/lib/documents";
 import { autoApply, fetchUserProtocols, plans, studyContext, type Plan, type Protocol, type StudyContext } from "@/viewer/hanging";
 import { ProtocolMenu } from "@/viewer/protocol-menu";
+import { PRODUCT } from "@/lib/product";
 
 // the measurements, each its own toolbar button; keys after their names
 const MEASURE: { tool: ToolName; label: string; short: string; key: string; Icon: typeof Ruler; hint: string }[] = [
@@ -236,7 +237,7 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
   const [reading, setReading] = useState<OpenDocument | null>(null);
   const [lastTool, setLastTool] = useState<ToolName>(() => {
     try {
-      return (localStorage.getItem("pacs-rs.measure") as ToolName | null) ?? "length";
+      return (localStorage.getItem(`${PRODUCT}.measure`) as ToolName | null) ?? "length";
     } catch {
       // storage refused (a private window): length, as on a first visit
       return "length";
@@ -426,7 +427,7 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
     if (!measuring || measuring.tool === lastTool) return;
     setLastTool(measuring.tool);
     try {
-      localStorage.setItem("pacs-rs.measure", measuring.tool);
+      localStorage.setItem(`${PRODUCT}.measure`, measuring.tool);
     } catch {
       // storage refused (a private window): the choice lasts for this page only
     }
