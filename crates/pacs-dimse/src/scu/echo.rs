@@ -1,4 +1,4 @@
-//! C-ECHO SCU (PS3.7 9.1.5, 9.3.5): proof that a remote AE accepts pacs-rs and answers.
+//! C-ECHO SCU (PS3.7 9.1.5, 9.3.5): proof that a remote AE accepts this server and answers.
 
 use std::time::{Duration, Instant};
 

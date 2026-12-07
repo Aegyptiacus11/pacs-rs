@@ -14,7 +14,7 @@ use crate::ae::{AeTitle, RemoteAe};
 #[derive(Debug, Clone, clap::Args)]
 pub struct Common {
     /// The calling AE title: this tool's.
-    #[arg(long, default_value = "PACSRS")]
+    #[arg(long, default_value = pacs_core::product::DEFAULT_AE_TITLE)]
     pub aet: AeTitle,
     /// Seconds to wait for the remote AE: to connect, and for each answer.
     #[arg(long, default_value_t = 30)]

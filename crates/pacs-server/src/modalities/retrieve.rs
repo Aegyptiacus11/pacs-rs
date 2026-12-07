@@ -1,5 +1,5 @@
 //! `POST /modalities/{id}/move`: studies brought in from a remote AE, by C-MOVE through
-//! pacs-rs's C-STORE SCP like any other instance, or by C-GET on the association that asks
+//! This server's C-STORE SCP like any other instance, or by C-GET on the association that asks
 //! ([`super::retriever`]).
 
 use super::schema::{Error, Move, Moved, Started};
@@ -20,9 +20,9 @@ use super::Remotes;
 
 /// Brings studies in from a remote AE.
 ///
-/// A C-MOVE: the remote AE is asked to send the studies to pacs-rs, and they arrive through
-/// pacs-rs's own C-STORE, as any instance sent to it. When the remote AE does not know
-/// pacs-rs as a destination, takes no C-MOVE, or pacs-rs is not listening for DIMSE, a C-GET
+/// A C-MOVE: the remote AE is asked to send the studies to this server, and they arrive through
+/// This server's own C-STORE, as any instance sent to it. When the remote AE does not know
+/// This server as a destination, takes no C-MOVE, or this server is not listening for DIMSE, a C-GET
 /// instead, the studies coming back on the association that asks; `Method` says which was
 /// made. Sent to a project, they are de-identified on the way in. A `Warning` header says
 /// when the remote AE sent nothing, as it does for a study it does not have.
@@ -161,12 +161,13 @@ pub(super) async fn move_studies(
             // have (no match, so no sub-operations)
             let none = |c: Option<u16>| c.unwrap_or(0) == 0;
             if none(p.completed) && none(p.failed) && none(p.warning) {
-                response.headers_mut().append(
-                    header::WARNING,
-                    HeaderValue::from_static(
-                        "299 pacs-rs \"the remote AE sent nothing: it has no such study\"",
-                    ),
-                );
+                // the name is ASCII without spaces (checked when built), so this is a header value
+                if let Ok(value) = HeaderValue::from_str(&format!(
+                    "299 {} \"the remote AE sent nothing: it has no such study\"",
+                    pacs_core::product::PRODUCT
+                )) {
+                    response.headers_mut().append(header::WARNING, value);
+                }
             }
             response
         }

@@ -20,7 +20,7 @@ const MAX_LIMIT: usize = 1000;
 ///
 /// A C-FIND at study level (Study Root), answered as a QIDO-RS search answers. The values
 /// match as PS3.4 C.2.2.2 says: `*` and `?` in text and names, a date or a range of dates.
-/// pacs-rs checks each match against the query as well, since an archive may not match on
+/// This server checks each match against the query as well, since an archive may not match on
 /// every key. A `Warning` header says when more studies match than `limit` (the search is
 /// then cancelled), when the archive did not match on every key, or when it ended early.
 #[utoipa::path(
@@ -108,7 +108,10 @@ pub(super) async fn studies(
     )
         .into_response();
     for warning in warnings {
-        if let Ok(value) = HeaderValue::from_str(&format!("299 pacs-rs \"{warning}\"")) {
+        if let Ok(value) = HeaderValue::from_str(&format!(
+            "299 {} \"{warning}\"",
+            pacs_core::product::PRODUCT
+        )) {
             response.headers_mut().append(header::WARNING, value);
         }
     }

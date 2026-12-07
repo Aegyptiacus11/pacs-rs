@@ -1,14 +1,14 @@
-//! Lossless pixel codecs: what pacs-rs compresses on the way in and transcodes on the way
+//! Lossless pixel codecs: what this server compresses on the way in and transcodes on the way
 //! out. Grayscale only, 8 or 16 bits allocated, one sample per pixel - what CT, MR and
 //! most radiography are.
 //!
-//! - JPEG-LS lossless (`1.2.840.10008.1.2.4.80`), codecsls: how pacs-rs stores native pixel
+//! - JPEG-LS lossless (`1.2.840.10008.1.2.4.80`), codecsls: how this server stores native pixel
 //!   data. On 172 slices of a public CT it took 86 MB to 25 MB at about 2.5 ms a slice, and
 //!   decodes about as fast; its streams are byte for byte those of CharLS, the reference.
 //! - JPEG XL (`1.2.840.10008.1.2.4.110`, and `.112` read only): decoded with jxl-rs, the
 //!   libjxl project's Rust decoder; encoded with zune-jpegxl, the one pure-Rust lossless
 //!   encoder. zune compresses CT about 17% less than JPEG-LS, so JPEG XL is something
-//!   pacs-rs accepts, keeps and serves on request, never what it chooses to store.
+//!   this server accepts, keeps and serves on request, never what it chooses to store.
 //!
 //! Signed pixels are coded as their raw bit pattern, as DCMTK, GDCM and CharLS's own
 //! DICOM users do: a decoder reinterprets them by Pixel Representation.

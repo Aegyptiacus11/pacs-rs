@@ -128,7 +128,7 @@ pub fn open_audit(settings: &Settings) -> anyhow::Result<Audit> {
     };
     let source = settings.audit_source_id.trim();
     if source.is_empty() || source.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        anyhow::bail!("PACS_AUDIT_SOURCE_ID: a name without spaces, e.g. pacs-rs");
+        anyhow::bail!("PACS_AUDIT_SOURCE_ID: a name without spaces, e.g. this server's host name");
     }
     let file = open_for_append(path).with_context(|| {
         format!(
@@ -147,7 +147,7 @@ pub fn open_audit(settings: &Settings) -> anyhow::Result<Audit> {
         },
         sender: Sender {
             hostname: host,
-            app_name: "pacs-rs".into(),
+            app_name: pacs_core::product::PRODUCT.into(),
             process_id: std::process::id().to_string(),
         },
         issuer: settings.auth_issuer.trim().to_owned(),

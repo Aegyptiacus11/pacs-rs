@@ -1,7 +1,7 @@
-//! The services pacs-rs provides as an SCP, each with the SOP classes it answers and the
+//! The services this server provides as an SCP, each with the SOP classes it answers and the
 //! operation it takes (PS3.4): one table the association's messages are dispatched by, so
 //! that a service is added here and in its handler, not in the association loop. And what
-//! each AE title of pacs-rs offers of them ([`Capabilities`]).
+//! each AE title of this server offers of them ([`Capabilities`]).
 
 use std::str::FromStr;
 
@@ -95,13 +95,13 @@ impl FromStr for Service {
     }
 }
 
-/// What one AE title of pacs-rs offers: some services, and, when restricted, some transfer
+/// What one AE title of this server offers: some services, and, when restricted, some transfer
 /// syntaxes only. An AE title given none offers all of them in every transfer syntax.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Capabilities {
     pub ae_title: AeTitle,
     pub services: Vec<Service>,
-    /// `None`: every transfer syntax pacs-rs reads.
+    /// `None`: every transfer syntax this server reads.
     pub transfer_syntaxes: Option<Vec<String>>,
 }
 

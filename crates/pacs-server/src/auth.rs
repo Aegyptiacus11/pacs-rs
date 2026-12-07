@@ -385,7 +385,7 @@ pub async fn open_login(
     let access = AccessTokens::new(&secret).context("PACS_AUTH_SECRET")?;
     let issuer = settings.auth_issuer.trim().to_owned();
     if issuer.is_empty() || issuer.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        anyhow::bail!("PACS_AUTH_ISSUER: a name without spaces, e.g. pacs-rs or this server's URL");
+        anyhow::bail!("PACS_AUTH_ISSUER: a name without spaces, e.g. this server's URL");
     }
     let cookie = CookieSettings {
         path: settings.auth_cookie_path.clone(),

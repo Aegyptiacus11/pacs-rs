@@ -3,7 +3,7 @@
 //!
 //! A [`Message`] is one event of DICOM's Audit Trail Message Format Profile (PS3.15 A.5):
 //! [`Message::to_xml`] writes it by the schema of A.5.1, and [`syslog::line`] wraps that in
-//! the syslog message IHE's Record Audit Event [ITI-20] sends. The events pacs-rs reports
+//! the syslog message IHE's Record Audit Event [ITI-20] sends. The events this server reports
 //! are built in [`events`], each from its table of A.5.3.
 //!
 //! This crate formats; it sends and stores nothing.
@@ -148,7 +148,7 @@ impl Participant {
 pub struct Source {
     pub id: String,
     pub enterprise_site_id: Option<String>,
-    /// One digit of Table A.5.1.2.1-1; pacs-rs is `4`, an application server.
+    /// One digit of Table A.5.1.2.1-1; this server is `4`, an application server.
     pub type_code: &'static str,
 }
 

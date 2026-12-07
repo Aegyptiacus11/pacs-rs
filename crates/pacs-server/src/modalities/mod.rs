@@ -1,4 +1,4 @@
-//! The remote AEs pacs-rs can call: `GET /modalities[?expand]`, a C-ECHO to test the link
+//! The remote AEs this server can call: `GET /modalities[?expand]`, a C-ECHO to test the link
 //! to one (`POST /modalities/{id}/echo`), and the operations on its studies, one module
 //! each: [`studies`] (C-FIND), [`retrieve`] (C-MOVE), with moves in the background as
 //! [`jobs`].
@@ -98,7 +98,7 @@ fn describe(remote: &RemoteAe, directory: &pacs_dimse::Directory) -> Value {
 
 /// Lists the remote AEs.
 ///
-/// Those of `PACS_DIMSE_REMOTES`, then those added with `PUT /modalities/{id}`: the AEs pacs-rs
+/// Those of `PACS_DIMSE_REMOTES`, then those added with `PUT /modalities/{id}`: the AEs this server
 /// can test, search and pull studies from, and send studies to when they may receive them.
 #[utoipa::path(
     get,
@@ -135,7 +135,7 @@ async fn list(
 
 /// Tests the link to a remote AE.
 ///
-/// One C-ECHO from pacs-rs's AE title.
+/// One C-ECHO from this server's AE title.
 #[utoipa::path(
     post,
     path = "/modalities/{id}/echo",

@@ -920,7 +920,7 @@ Permission, when the login is on: `delete`.
 
 An instance's DICOM file.
 
-The file as stored: in JPEG-LS Lossless when pacs-rs compressed it on the way in. DICOMweb
+The file as stored: in JPEG-LS Lossless when this server compressed it on the way in. DICOMweb
 retrieves it in another transfer syntax.
 
 Permission, when the login is on: `read`.
@@ -1562,7 +1562,7 @@ Other DICOM systems, reached over the DICOM network protocol: testing the link, 
 
 Lists the remote AEs.
 
-Those of `PACS_DIMSE_REMOTES`, then those added with `PUT /modalities/{id}`: the AEs pacs-rs
+Those of `PACS_DIMSE_REMOTES`, then those added with `PUT /modalities/{id}`: the AEs this server
 can test, search and pull studies from, and send studies to when they may receive them.
 
 Permission, when the login is on: `remote`.
@@ -1623,7 +1623,7 @@ Permission, when the login is on: `users`.
 
 Tests the link to a remote AE.
 
-One C-ECHO from pacs-rs's AE title.
+One C-ECHO from this server's AE title.
 
 Permission, when the login is on: `remote`.
 
@@ -1641,9 +1641,9 @@ Permission, when the login is on: `remote`.
 
 Brings studies in from a remote AE.
 
-A C-MOVE: the remote AE is asked to send the studies to pacs-rs, and they arrive through
-pacs-rs's own C-STORE, as any instance sent to it. When the remote AE does not know
-pacs-rs as a destination, takes no C-MOVE, or pacs-rs is not listening for DIMSE, a C-GET
+A C-MOVE: the remote AE is asked to send the studies to this server, and they arrive through
+This server's own C-STORE, as any instance sent to it. When the remote AE does not know
+This server as a destination, takes no C-MOVE, or this server is not listening for DIMSE, a C-GET
 instead, the studies coming back on the association that asks; `Method` says which was
 made. Sent to a project, they are de-identified on the way in. A `Warning` header says
 when the remote AE sent nothing, as it does for a study it does not have.
@@ -1668,7 +1668,7 @@ Permission, when the login is on: `remote`.
 
 Sends studies to a remote AE.
 
-A C-STORE of each instance of the studies, on one association pacs-rs opens. The remote AE
+A C-STORE of each instance of the studies, on one association this server opens. The remote AE
 must be one instances may be sent to (`PACS_DIMSE_MOVE_DESTINATIONS`). The answer, once
 all is sent, has the counts; with `Asynchronous` it is a job.
 
@@ -1694,7 +1694,7 @@ Searches a remote AE's studies.
 
 A C-FIND at study level (Study Root), answered as a QIDO-RS search answers. The values
 match as PS3.4 C.2.2.2 says: `*` and `?` in text and names, a date or a range of dates.
-pacs-rs checks each match against the query as well, since an archive may not match on
+This server checks each match against the query as well, since an archive may not match on
 every key. A `Warning` header says when more studies match than `limit` (the search is
 then cancelled), when the archive did not match on every key, or when it ended early.
 
@@ -2354,7 +2354,7 @@ An instance: one stored DICOM file.
 
 | Field | Type | |
 |---|---|---|
-| `FileSize` | integer | Bytes of the file as stored, which is smaller than the file sent when pacs-rs compressed it. |
+| `FileSize` | integer | Bytes of the file as stored, which is smaller than the file sent when this server compressed it. |
 | `ID` | string | The instance's identifier: the SHA-1 of `PatientID\|StudyInstanceUID\|SeriesInstanceUID\|SOPInstanceUID`. |
 | `IndexInSeries` | integer or null, optional | The Instance Number; left out when the file has none. |
 | `Labels` | list of string | Its labels, sorted (`/{level}/{id}/labels`). |
@@ -2458,7 +2458,7 @@ Which studies to bring in, and how.
 |---|---|---|
 | `Asynchronous` | boolean or null, optional | Answer at once with a job, instead of when the move is over. |
 | `PatientID` | string or null, optional | The Patient ID the studies belong to. A remote AE that retrieves in Patient Root only names a study under its patient, and is refused without it; one that takes Study Root does not need it. |
-| `Project` | string or null, optional | The name of a project: the studies are sent to its AE title, and de-identified on the way in. Without it they come to pacs-rs's own AE title, as they are. |
+| `Project` | string or null, optional | The name of a project: the studies are sent to its AE title, and de-identified on the way in. Without it they come to this server's own AE title, as they are. |
 | `StudyInstanceUID` | [Uids](#uids) |  |
 
 ### Moved
@@ -2534,7 +2534,7 @@ A patient: the studies that share a Patient ID.
 | Field | Type | |
 |---|---|---|
 | `ID` | string | The patient's identifier: the SHA-1 of the Patient ID. |
-| `IsProtected` | boolean | Always `false`: pacs-rs never removes a patient to make room. |
+| `IsProtected` | boolean | Always `false`: this server never removes a patient to make room. |
 | `IsStable` | boolean | Always `false` for now. |
 | `Labels` | list of string | Its labels, sorted (`/{level}/{id}/labels`). |
 | `LastUpdate` | string | When something under the patient last changed, as `YYYYMMDDTHHMMSS` in UTC. |
@@ -2627,7 +2627,7 @@ A series.
 
 | Field | Type | |
 |---|---|---|
-| `ExpectedNumberOfInstances` | integer or null | Always `null`: pacs-rs does not work out how many instances a series should have. |
+| `ExpectedNumberOfInstances` | integer or null | Always `null`: this server does not work out how many instances a series should have. |
 | `ID` | string | The series' identifier: the SHA-1 of `PatientID\|StudyInstanceUID\|SeriesInstanceUID`. |
 | `Instances` | list of string | The identifiers of the series' instances, in Instance Number order. |
 | `IsStable` | boolean | Always `false` for now. |

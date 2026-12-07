@@ -1,10 +1,10 @@
 //! C-GET SCU at study level, Study Root or Patient Root (PS3.4 C.4.3.2, C.6; PS3.7 9.1.3,
 //! 9.3.3): the remote AE is asked for studies and sends them back on the same association,
-//! by C-STORE sub-operations to which pacs-rs is the SCP (PS3.4 C.5.3). Nothing has to know
-//! pacs-rs's address, so it works with an archive that refuses to C-MOVE to an AE it does
-//! not know, and with pacs-rs not listening for DIMSE.
+//! by C-STORE sub-operations to which this server is the SCP (PS3.4 C.5.3). Nothing has to know
+//! This server's address, so it works with an archive that refuses to C-MOVE to an AE it does
+//! not know, and with this server not listening for DIMSE.
 //!
-//! Each storage SOP class pacs-rs is to receive needs a presentation context of its own,
+//! Each storage SOP class this server is to receive needs a presentation context of its own,
 //! proposed with SCP/SCU Role Selection (PS3.7 D.3.3.4), and an association has room for
 //! 128 contexts in all (PS3.8 9.3.2.2: odd context IDs from 1 to 255). Two go to the GET
 //! models; the others go to the storage SOP classes a hospital archive holds most

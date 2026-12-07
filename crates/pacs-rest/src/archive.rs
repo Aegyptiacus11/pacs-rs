@@ -415,7 +415,7 @@ mod tests {
         assert_eq!(name(&["a\tb"]), "ab");
     }
 
-    /// Where pacs-rs differs from it on purpose.
+    /// Where this server differs from it on purpose.
     #[test]
     fn names_keep_letters_outside_ascii() {
         assert_eq!(name(&["café Müller"]), "café Müller");

@@ -35,7 +35,7 @@ pub enum Action {
 }
 
 impl Action {
-    /// A single action for a compound one. pacs-rs does not know the Type an attribute has in
+    /// A single action for a compound one. This server does not know the Type an attribute has in
     /// the instance's IOD, so by default it takes the choice that keeps every IOD valid (Z for
     /// X/Z, D where D is a choice, U for X/Z/U*); `remove_when_allowed` takes X wherever X is
     /// a choice, which leaves less behind but may make a Type 1 or 2 attribute missing.

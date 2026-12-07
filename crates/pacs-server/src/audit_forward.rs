@@ -190,7 +190,9 @@ impl Forward {
             .await
             .context("no answer in time")??;
         if gone(&mut stream, SETTLE).await {
-            bail!("the repository closed the connection: it may not accept pacs-rs's certificate");
+            bail!(
+                "the repository closed the connection: it may not accept this server's certificate"
+            );
         }
         Ok(stream)
     }

@@ -2053,7 +2053,7 @@ fn capabilities_name_an_ae_title_of_pacs_rs_once() {
     .unwrap();
     assert_eq!(config.capabilities.len(), 1);
     for (capabilities, said) in [
-        ("ELSEWHERE=storage", "not one of pacs-rs's AE titles"),
+        ("ELSEWHERE=storage", "not one of this server's AE titles"),
         ("PACSRS=storage,PACSRS=find", "twice"),
     ] {
         let error = dimse_config(&settings_in(

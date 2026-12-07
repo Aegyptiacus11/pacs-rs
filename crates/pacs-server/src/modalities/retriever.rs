@@ -1,10 +1,10 @@
-//! Bringing studies in from a remote AE, by whichever retrieval works: C-MOVE when pacs-rs
+//! Bringing studies in from a remote AE, by whichever retrieval works: C-MOVE when this server
 //! listens for DIMSE and the remote AE sends to it, C-GET otherwise (PS3.4 C.4.2, C.4.3).
 //!
 //! A C-MOVE is asked first, the way a hospital archive is used to being asked. It gives way
 //! to a C-GET, on which the studies come back on the association that asks, when the remote
-//! AE does not know pacs-rs as a destination (status A801), when it takes no C-MOVE, and
-//! when pacs-rs does not listen for DIMSE, so that nothing moved could arrive.
+//! AE does not know this server as a destination (status A801), when it takes no C-MOVE, and
+//! when this server does not listen for DIMSE, so that nothing moved could arrive.
 
 use std::ops::ControlFlow;
 use std::sync::Arc;
@@ -32,7 +32,7 @@ impl Method {
     }
 }
 
-/// What a retrieval needs: the DIMSE configuration, whether pacs-rs listens for DIMSE, and
+/// What a retrieval needs: the DIMSE configuration, whether this server listens for DIMSE, and
 /// where what a C-GET brings goes (the archive, or a project's de-identification for the
 /// project's AE title), with the audit trail told of it.
 pub struct Retriever {
@@ -62,7 +62,7 @@ impl Retriever {
         }
     }
 
-    /// Where a C-GET stores what is sent for `ae_title`: pacs-rs's own AE title is the
+    /// Where a C-GET stores what is sent for `ae_title`: this server's own AE title is the
     /// archive, a project's AE title that project.
     fn destination(&self, ae_title: &AeTitle) -> Result<Destination, String> {
         if *ae_title == self.config.ae_title {
@@ -73,10 +73,10 @@ impl Retriever {
             .iter()
             .find(|project| project.ae_title == *ae_title)
             .map(|project| Destination::Project(project.clone()))
-            .ok_or_else(|| format!("{ae_title} is neither pacs-rs's AE title nor a project's"))
+            .ok_or_else(|| format!("{ae_title} is neither this server's AE title nor a project's"))
     }
 
-    /// Bring `studies` of `remote` in for `to`, pacs-rs's AE title or a project's: by
+    /// Bring `studies` of `remote` in for `to`, this server's AE title or a project's: by
     /// C-MOVE, or by C-GET when the move cannot be made (see the module). Each Pending
     /// response's counts go to `on_progress`, whose `Break` cancels. The outcome, and the
     /// operation that gave it.
@@ -109,7 +109,7 @@ impl Retriever {
                 Err(e @ MoveError::Failed { status, .. })
                     if status == Status::MOVE_DESTINATION_UNKNOWN =>
                 {
-                    tracing::info!(remote = %remote.id, "the remote AE does not know pacs-rs as a destination: C-GET instead");
+                    tracing::info!(remote = %remote.id, "the remote AE does not know this server as a destination: C-GET instead");
                     refused_move = Some(e);
                 }
                 Err(e @ MoveError::Connect(ConnectError::NotAccepted(_))) => {

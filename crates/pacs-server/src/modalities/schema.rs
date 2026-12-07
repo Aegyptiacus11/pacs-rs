@@ -100,7 +100,7 @@ pub struct Move {
     #[serde(rename = "PatientID")]
     pub patient_id: Option<String>,
     /// The name of a project: the studies are sent to its AE title, and de-identified on
-    /// the way in. Without it they come to pacs-rs's own AE title, as they are.
+    /// the way in. Without it they come to this server's own AE title, as they are.
     pub project: Option<String>,
     /// Answer at once with a job, instead of when the move is over.
     pub asynchronous: Option<bool>,

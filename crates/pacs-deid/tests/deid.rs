@@ -265,7 +265,7 @@ fn the_method_is_recorded() {
         .to_multi_str()
         .unwrap()
         .to_vec();
-    assert_eq!(method[0], "pacs-rs profile liver-2026");
+    assert_eq!(method[0], "profile liver-2026");
     assert!(
         method[1].starts_with("override (0008,103E) K: phase names"),
         "{method:?}"

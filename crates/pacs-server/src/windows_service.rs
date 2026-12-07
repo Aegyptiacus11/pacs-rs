@@ -72,10 +72,10 @@ fn install(settings: &Settings) -> anyhow::Result<()> {
     .context("opening the service manager: --install-service needs an administrator")?;
     let info = ServiceInfo {
         name: name.into(),
-        display_name: if name == "pacs-rs" {
-            "pacs-rs".into()
+        display_name: if name == pacs_core::product::PRODUCT {
+            name.into()
         } else {
-            format!("pacs-rs ({name})").into()
+            format!("{} ({name})", pacs_core::product::PRODUCT).into()
         },
         service_type: ServiceType::OWN_PROCESS,
         start_type: ServiceStartType::AutoStart,

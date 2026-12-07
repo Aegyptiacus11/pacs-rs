@@ -1,4 +1,4 @@
-//! The pacs-rs archive: each instance's file in the store and its entry in the index,
+//! This server archive: each instance's file in the store and its entry in the index,
 //! kept in step. Every way in (DICOMweb STOW-RS, a plain upload, DIMSE C-STORE later)
 //! goes through [`Archive::ingest`], every way out through [`Archive::delete`].
 

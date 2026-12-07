@@ -1,4 +1,4 @@
-//! The pacs-rs index: which studies, series and instances exist, the attributes QIDO-RS
+//! This server index: which studies, series and instances exist, the attributes QIDO-RS
 //! and WADO-RS metadata answer with, and the storage key of each instance's file.
 //!
 //! SQLite (a file, or memory for tests) or Postgres, through sqlx's `Any` driver: one code

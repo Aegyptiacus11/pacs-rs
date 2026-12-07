@@ -1,5 +1,5 @@
 //! `POST /modalities/{id}/store`: studies of this archive sent to a remote AE, by C-STORE,
-//! without that AE having asked: pacs-rs sending on its own initiative (PS3.4 Annex B).
+//! without that AE having asked: this server sending on its own initiative (PS3.4 Annex B).
 //!
 //! Only to the AEs instances may be sent to (`PACS_DIMSE_MOVE_DESTINATIONS`): an archive this
 //! server only reads from is among the remotes too, and is not written to because someone
@@ -46,7 +46,7 @@ pub(crate) async fn instances_of(
 
 /// Sends studies to a remote AE.
 ///
-/// A C-STORE of each instance of the studies, on one association pacs-rs opens. The remote AE
+/// A C-STORE of each instance of the studies, on one association this server opens. The remote AE
 /// must be one instances may be sent to (`PACS_DIMSE_MOVE_DESTINATIONS`). The answer, once
 /// all is sent, has the counts; with `Asynchronous` it is a job.
 #[utoipa::path(

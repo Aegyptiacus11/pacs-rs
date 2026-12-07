@@ -59,7 +59,7 @@ pub fn secret_variable(ae_title: &AeTitle) -> String {
 }
 
 /// The projects of `PACS_PROJECTS`, each profile checked; names and AE titles unique, and no
-/// AE title one pacs-rs uses already.
+/// AE title one this server uses already.
 pub fn project_configs(settings: &Settings) -> anyhow::Result<Vec<ProjectConfig>> {
     let Some(path) = &settings.projects else {
         return Ok(Vec::new());
@@ -83,7 +83,7 @@ pub fn project_configs(settings: &Settings) -> anyhow::Result<Vec<ProjectConfig>
         let own = std::iter::once(&settings.dimse_ae_title).chain(&settings.dimse_extra_ae_titles);
         if own.into_iter().any(|t| t == &ae_title) {
             bail!(
-                "project {}: {ae_title} is already one of pacs-rs's own AE titles",
+                "project {}: {ae_title} is already one of this server's own AE titles",
                 entry.profile.name
             );
         }

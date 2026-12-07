@@ -1,4 +1,4 @@
-//! The events pacs-rs reports, each built by its table of PS3.15 A.5.3.
+//! The events this server reports, each built by its table of PS3.15 A.5.3.
 
 use std::time::SystemTime;
 

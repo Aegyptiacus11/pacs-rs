@@ -1,4 +1,4 @@
-//! What every instance pacs-rs makes itself shares (an Encapsulated PDF, a Key Object
+//! What every instance this server makes itself shares (an Encapsulated PDF, a Key Object
 //! Selection): the patient and study attributes of the study it joins, values put with the
 //! character set they need, and the Part 10 file in Explicit VR Little Endian.
 

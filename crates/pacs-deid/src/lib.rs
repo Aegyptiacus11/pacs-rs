@@ -5,7 +5,7 @@
 //! Replacement UIDs, pseudonyms and date shifts come from a project secret ([`Keys`]), the
 //! same on every instance and every run. Instances that may carry identification this crate
 //! cannot remove (burned-in text, structured content, graphics) go to quarantine instead
-//! ([`Quarantine`]). Nothing here touches the network or storage: pacs-rs's C-STORE path
+//! ([`Quarantine`]). Nothing here touches the network or storage: this server's C-STORE path
 //! uses it, and so can any other tool.
 
 pub mod action;

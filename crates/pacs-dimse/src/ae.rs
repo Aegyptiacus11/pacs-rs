@@ -1,4 +1,4 @@
-//! AE titles (PS3.5 Table 6.2-1, VR AE) and the remote AEs pacs-rs talks to.
+//! AE titles (PS3.5 Table 6.2-1, VR AE) and the remote AEs this server talks to.
 
 use std::fmt;
 use std::str::FromStr;
@@ -65,7 +65,7 @@ impl FromStr for AeTitle {
     }
 }
 
-/// A remote AE pacs-rs can call: its AE title and network address, under an `id` the REST
+/// A remote AE this server can call: its AE title and network address, under an `id` the REST
 /// API names it by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteAe {
@@ -79,7 +79,7 @@ pub struct RemoteAe {
     pub tls: Option<ClientTls>,
 }
 
-/// What pacs-rs speaks TLS to a remote AE with: the authorities it accepts the AE's
+/// What this server speaks TLS to a remote AE with: the authorities it accepts the AE's
 /// certificate by, and its own certificate if it shows one.
 #[derive(Clone)]
 pub struct ClientTls(pub std::sync::Arc<rustls::ClientConfig>);

@@ -1,4 +1,4 @@
-//! Where pacs-rs keeps DICOM files: a directory on local disk or a bucket in S3-compatible
+//! Where this server keeps DICOM files: a directory on local disk or a bucket in S3-compatible
 //! object storage (SeaweedFS, MinIO, R2, AWS S3).
 //!
 //! Each instance is one object, stored as received, at
@@ -117,7 +117,7 @@ impl Store {
     /// Whether the store answers: one request for an object that is not there, which an
     /// answering store says is not found.
     pub async fn ping(&self) -> Result<(), Error> {
-        let probe = self.prefix.clone().join("pacs-rs-ready-probe");
+        let probe = self.prefix.clone().join("ready-probe");
         match self.backend.head(&probe).await {
             Ok(_) | Err(object_store::Error::NotFound { .. }) => Ok(()),
             Err(e) => Err(e.into()),

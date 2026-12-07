@@ -1,4 +1,4 @@
-//! The Storage SOP Classes pacs-rs accepts as an SCP: every row of PS3.4 Table B.5-1
+//! The Storage SOP Classes this server accepts as an SCP: every row of PS3.4 Table B.5-1
 //! (Standard SOP Classes), DICOM 2026d, as (SOP Class UID, SOP Class Name).
 
 pub const STORAGE: &[(&str, &str)] = &[

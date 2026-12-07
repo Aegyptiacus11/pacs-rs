@@ -1,4 +1,4 @@
-//! pacs-rs as an association acceptor: Verification SCP (PS3.4 Annex A), Storage SCP
+//! This server as an association acceptor: Verification SCP (PS3.4 Annex A), Storage SCP
 //! (PS3.4 Annex B) for the SOP classes of [`crate::sop_classes::STORAGE`], and Query and
 //! Retrieve SCP (PS3.4 Annex C) on the Patient Root and Study Root models.
 //!
@@ -150,7 +150,7 @@ impl Scp {
     }
 
     /// Where instances sent to `called_ae_title` go: its route's destination, else the
-    /// default one, for pacs-rs's own AE title and the extra ones.
+    /// default one, for this server's own AE title and the extra ones.
     pub fn destination(&self, called_ae_title: &str) -> &Destination {
         self.routes
             .iter()
@@ -168,7 +168,7 @@ impl Scp {
     }
 
     /// What an association negotiates: the SOP classes of the services `capabilities`
-    /// offers, in its transfer syntaxes; every service in every transfer syntax pacs-rs
+    /// offers, in its transfer syntaxes; every service in every transfer syntax this server
     /// reads without.
     fn options(
         &self,
@@ -709,7 +709,7 @@ impl dicom_ul::association::server::Negotiation for Roles {
     }
 }
 
-/// Accepted when the called AE title is one of pacs-rs's and, with `callers` set, the
+/// Accepted when the called AE title is one of this server's and, with `callers` set, the
 /// calling AE title is one of those (PS3.8 Table 9-21, reasons 7 and 3).
 #[derive(Debug, Clone)]
 pub struct Titles {
@@ -800,7 +800,7 @@ async fn handle(
         return Handled::Abort("a command without Command Field");
     };
     if field & field::RESPONSE_BIT != 0 {
-        return Handled::Abort("a response, but pacs-rs has sent no request");
+        return Handled::Abort("a response, but this server has sent no request");
     }
     if field == field::C_CANCEL_RQ {
         return Handled::Nothing;
