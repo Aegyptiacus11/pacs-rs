@@ -263,6 +263,7 @@ fn other_routes(ids: &Ids) -> Vec<String> {
         format!("/dicom-web/studies/{st}"),
         format!("/dicom-web/studies/{st}/metadata"),
         format!("/dicom-web/studies/{st}/series"),
+        format!("/dicom-web/studies/{st}/instances"),
         format!("/dicom-web/studies/{st}/series/{se}"),
         format!("/dicom-web/studies/{st}/series/{se}/metadata"),
         format!("/dicom-web/studies/{st}/series/{se}/instances"),
