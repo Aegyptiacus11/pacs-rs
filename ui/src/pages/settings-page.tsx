@@ -104,7 +104,7 @@ function AboutSection() {
   return (
     <Section title="About this server" about="What a viewer or a script needs to connect to it.">
       <Row label="Version">
-        <span className="font-medium tabular-nums">pacs-rs {config.version}</span>
+        <span className="font-medium tabular-nums">{config.version}</span>
       </Row>
       <Row label="DICOMweb">
         <Address value={WEB.href} />

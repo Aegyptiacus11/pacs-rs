@@ -19,7 +19,7 @@ const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; wor
                    img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; \
                    frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-const NOT_BUILT: &str = "<!doctype html><meta charset=utf-8><title>pacs-rs</title>\
+const NOT_BUILT: &str = "<!doctype html><meta charset=utf-8><title>PACS</title>\
 <body style=\"font:14px system-ui;background:#0b0c0d;color:#d6d9dc;padding:40px\">\
 <h1 style=\"font-size:16px\">The web interface was not built into this server</h1>\
 <p>Run <code>npm ci &amp;&amp; npm run build</code> in <code>ui/</code>, then build pacs-server again. \

@@ -104,7 +104,7 @@ export function ServerPage() {
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h1 className="text-lg font-semibold tracking-tight">Server</h1>
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            pacs-rs {d?.version ?? config.version}
+            Version {d?.version ?? config.version}
             {server.isError ? (
               <span className="text-destructive"> · not answering: {server.error instanceof Error ? server.error.message : ""}</span>
             ) : (

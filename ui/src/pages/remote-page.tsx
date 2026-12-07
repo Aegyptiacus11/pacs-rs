@@ -327,7 +327,7 @@ export function RemotePage({ open }: { open: string | null }) {
         </div>
         <div className="font-medium">No remote archive yet</div>
         <p className="mt-1 text-sm text-muted-foreground">
-          Add the archives pacs-rs may search and pull from, and register pacs-rs on each of them.
+          Add the archives this server may search and pull from, and register this server on each of them.
         </p>
         {manages() && (
           <Button asChild className="mt-4">

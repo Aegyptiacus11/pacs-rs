@@ -274,7 +274,7 @@ test("an archive that does not exist is said so", async ({ page, pacs }) => {
 test("a role without remote archives has no Remote page in the rail", async ({ page, pacs }) => {
   pacs.signedIn({ login: "reader", role: "reader", permissions: ["read"] });
   await page.goto("#/studies");
-  const rail = page.getByRole("navigation", { name: "pacs-rs" });
+  const rail = page.getByRole("navigation", { name: "Main" });
   await expect(rail.getByRole("link", { name: "Studies", exact: true })).toBeVisible();
   await expect(rail.getByRole("link", { name: "Remote", exact: true })).toHaveCount(0);
 });
