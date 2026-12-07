@@ -5,7 +5,7 @@ with its parameters and statuses, is in the [reference](api-reference.md#dicomwe
 
 | Request | |
 |---|---|
-| `GET /studies`, `/studies/{study}/series`, `.../series/{series}/instances` | QIDO-RS; counts, Modalities in Study and Retrieve URL always included |
+| `GET /studies`, `/studies/{study}/series`, `/studies/{study}/instances`, `.../series/{series}/instances` | QIDO-RS; counts, Modalities in Study and Retrieve URL always included |
 | `GET /studies/{study}`, `.../series/{series}`, `.../instances/{instance}` | WADO-RS retrieve, `multipart/related; type="application/dicom"`, as stored or transcoded (below) |
 | `GET .../metadata` (study, series, instance) | DICOM JSON without pixel data |
 | `GET .../instances/{instance}/frames/{list}` | frames as stored or transcoded: `application/octet-stream` or the compressed type of PS3.18 Table 8.7.3-5 |
@@ -13,8 +13,9 @@ with its parameters and statuses, is in the [reference](api-reference.md#dicomwe
 | `GET .../instances/{instance}/bulkdata/{path}` | a value metadata names by a BulkDataURI ([below](#bulk-data)) |
 | `POST /studies`, `POST /studies/{study}` | STOW-RS, `application/dicom` parts, or DICOM JSON or XML with bulk data ([below](#storing-metadata-and-bulk-data)) |
 
-Not yet: fuzzy, empty value and multiple value matching ([below](#searching)); rendered
-series and studies, thumbnails.
+Not yet: fuzzy, empty value and multiple value matching ([below](#searching)); the
+searches across studies of PS3.18 Table 10.6.1-1, All Series (`/series`) and All Instances
+(`/instances`); rendered series and studies, thumbnails.
 
 ## Searching
 
@@ -34,6 +35,7 @@ PS3.18 Table 10.6.1-5 and a few more the index keeps.
 | Studies | Study Date, Study Time, Accession Number, Modalities In Study, Referring Physician Name, Patient Name, Patient ID, Study Instance UID, Study ID; and Study Description, Patient Birth Date, Patient Sex |
 | A study's series | Modality, Series Instance UID, Series Number, Performed Procedure Step Start Date and Time, Request Attributes Sequence (its Scheduled Procedure Step ID and Requested Procedure ID); and Series Description |
 | A series' instances | SOP Class UID, SOP Instance UID, Instance Number |
+| A study's instances | the keys of a study's series and of a series' instances; each instance comes with its series' attributes (PS3.18 10.6.1.2.1, 10.6.3.3.3) |
 
 - **Names** are matched without regard to case, as the standard lets a server choose
   (C.2.2.2.1.1); everything else is case-sensitive. Only the alphabetic group of a name is
