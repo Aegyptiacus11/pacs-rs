@@ -2,7 +2,7 @@
 
 At `/ui/` (`/` redirects there), on the same REST API and DICOMweb as any other client. Built with
 React, [shadcn/ui](https://ui.shadcn.com/) (Radix primitives, Tailwind) and lucide icons; the
-viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.14.0.
+viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0.
 
 - **Layout**: a rail down the left side to go places (Studies, Patients, Remote for a role
   with `remote`, Server for an administrator, Settings), a bar along the top
