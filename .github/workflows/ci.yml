@@ -172,6 +172,10 @@ jobs:
           "$RUNNER_TEMP/py/bin/pip" install -q pynetdicom
           echo "PACS_TEST_PYTHON=$RUNNER_TEMP/py/bin/python" >> "$GITHUB_ENV"
 
+      # a real video, too large to keep in the repository (crates/pacs-core/tests/video.rs)
+      - name: The video sample
+        run: scripts/fetch-video-sample.sh "$RUNNER_TEMP/video" >> "$GITHUB_ENV"
+
       - run: cargo test --workspace --features pacs-dimse/tools --locked
       - run: cargo test -p pacs-dimse --test interop --locked -- --ignored
 
