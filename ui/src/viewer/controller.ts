@@ -56,7 +56,9 @@ import {
 } from "@cornerstonejs/tools";
 import { api, formatDate, formatTime, HttpError, personName, sexAge, WEB } from "@/lib/api";
 import { first, num, tag } from "@/lib/pixels";
-import { authHeaders } from "@/lib/session";
+import { authFetch, authHeaders, videosReady } from "@/lib/session";
+import { playback } from "@/viewer/cine";
+import { videoControl, type VideoControl } from "@/viewer/video-cell";
 import { fetchAnnotations, saveAnnotations } from "@/viewer/annotations";
 import { contourCut, OverlayError, readOverlay, segOnImages, topSegments, type Layer, type Plane as ImagePlane, type Rgb, type Roi } from "@/viewer/segmentation";
 import { PRODUCT } from "@/lib/product";
@@ -300,13 +302,15 @@ const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b
 const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 type Slot = { imageId: string; instance: any; meta: any; frame: number; frames: number };
-type Loaded = { study: any; series: any; slots: Slot[] };
+/** `video`: the series is a video, a slot an instance (PS3.5 8.2.5 to 8.2.11), its transfer
+ * syntax in Available Transfer Syntax UID (0008,3002) from the search (PS3.18 10.6.3.3.3) */
+type Loaded = { study: any; series: any; slots: Slot[]; video: boolean };
 type Orientation = "axial" | "sagittal" | "coronal";
 type Cell = {
   i: number;
   id: string;
-  /** "3d": the volume rendered, turned with the mouse */
-  kind: "stack" | "mpr" | "3d";
+  /** "3d": the volume rendered, turned with the mouse; "video": a video played */
+  kind: "stack" | "mpr" | "3d" | "video";
   orientation: Orientation | null;
   element: HTMLDivElement;
   wrap: HTMLDivElement;
@@ -339,6 +343,8 @@ type Cell = {
   fitZoom: number | null;
   failed: Set<string>;
   playing: boolean;
+  /** the bar of a video viewport, once its video is loaded */
+  video?: VideoControl;
 };
 
 /** A segmentation laid over the series it was drawn on: a SEG's segments or an RTSTRUCT's
@@ -375,6 +381,24 @@ type KeyMark = {
 export type KeyState = Pick<KeyMark, "id" | "label" | "saved">;
 
 export type OverlayState = Omit<Overlay, "rois" | "target" | "layers" | "labelmap"> & { targetShown: boolean };
+
+/** Why the video at `url` (a rendered resource) did not play, as its server and this browser
+ * tell: a form the server does not render, a refusal, or a coding the browser does not decode. */
+async function whyNoVideo(url: string): Promise<string> {
+  try {
+    const response = await authFetch(url, { headers: { Accept: "video/*", Range: "bytes=0-0" } });
+    if (response.status === 406)
+      return "This video is stored in a form the server does not send as a video (H.264 or HEVC in an MPEG-2 transport stream). Download its file from the series list.";
+    if (response.status === 401 || response.status === 403) return "This video may not be read with this account.";
+    if (!response.ok) return `The video could not be loaded (HTTP ${response.status}).`;
+    const type = response.headers.get("content-type") ?? "";
+    return type.startsWith("video/mpeg")
+      ? "Browsers do not play MPEG-2 video. Download its file from the series list."
+      : "This browser cannot play this video's coding. H.264 plays in Chrome, Edge, Safari and Firefox; HEVC only where the system decodes it.";
+  } catch {
+    return "The video could not be loaded: the server did not answer.";
+  }
+}
 
 export type CellState = { seriesId: string | null; studyId: string | null; kind: Cell["kind"]; orientation: Orientation | null };
 const planeOf = (c: Cell): Plane => (c.kind === "3d" ? "3d" : (c.orientation ?? "original"));
@@ -657,11 +681,13 @@ export class Viewer {
     this.resize.observe(grid);
   }
 
-  async start(seriesId: string) {
+  async start(seriesId: string | null | undefined) {
     this.setGrid(1, 1);
     this.cells.push(this.makeCell(0, "stack", null));
     this.refit();
-    await this.show(this.cells[0], seriesId);
+    // a study of nothing this viewer shows (a report, a waveform): the series list says what
+    if (seriesId) await this.show(this.cells[0], seriesId);
+    else this.cells[0].note.textContent = "Nothing in this study is shown in the viewer: the series list says what each series is";
     this.cells[0].wrap.focus();
   }
 
@@ -816,22 +842,39 @@ export class Viewer {
           this.loadAnnotations(study.MainDicomTags.StudyInstanceUID);
           this.loadKeys(study);
           const base = new URL(`studies/${study.MainDicomTags.StudyInstanceUID}/series/${series.MainDicomTags.SeriesInstanceUID}/`, WEB);
-          const [instances, metadata] = await Promise.all([api<any[]>(`series/${id}/instances`), api<any[]>("metadata", {}, base)]);
+          const [instances, metadata, found] = await Promise.all([
+            api<any[]>(`series/${id}/instances`),
+            api<any[]>("metadata", {}, base),
+            // how each can be retrieved: the metadata leaves out the File Meta group (PS3.18 10.4.1.1.2)
+            api<any[]>("instances?includefield=00083002", {}, base),
+          ]);
           metadata.forEach(linearByDefault);
+          const syntaxOf = new Map(found.map((f) => [first(f, "00080018"), f["00083002"]]));
           const byUid = new Map(metadata.map((m) => [first(m, "00080018"), m]));
           const slots: Slot[] = [];
+          let video = false;
           for (const instance of instances) {
             const uid = instance.MainDicomTags.SOPInstanceUID;
             const meta = byUid.get(uid);
             if (!meta) continue;
+            const syntax = syntaxOf.get(uid);
+            if (syntax) meta["00083002"] = syntax;
             const frames = Math.max(1, num(meta, "00280008", 1));
+            if (utilities.isVideoTransferSyntax(first(meta, "00083002"))) {
+              // a video is played whole: one slot, its first frame naming it
+              video = true;
+              const imageId = `wadors:${base}instances/${uid}/frames/1`;
+              wadors.metaDataManager.add(imageId, meta);
+              slots.push({ imageId, instance, meta, frame: 1, frames });
+              continue;
+            }
             for (let f = 1; f <= frames; f++) {
               const imageId = `wadors:${base}instances/${uid}/frames/${f}`;
               wadors.metaDataManager.add(imageId, meta);
               slots.push({ imageId, instance, meta, frame: f, frames });
             }
           }
-          return { study, series, slots };
+          return { study, series, slots, video };
         })().catch((e) => {
           this.loaded.delete(id);
           throw e;
@@ -844,10 +887,11 @@ export class Viewer {
   private cellIds = 0;
 
   private groupOf(cell: Pick<Cell, "group">) {
+    // a video viewport takes no image tools: it is in no group (makeCell)
     return cell.group === "stack" ? this.stackGroup : cell.group === "mpr" ? this.mprGroup : this.vrGroup;
   }
 
-  private makeCell(i: number, kind: Cell["kind"], orientation: Orientation | null, group: Cell["group"] = kind === "mpr" ? "mpr" : kind, before?: HTMLElement): Cell {
+  private makeCell(i: number, kind: Cell["kind"], orientation: Orientation | null, group: Cell["group"] = kind === "mpr" ? "mpr" : kind === "video" ? "stack" : kind, before?: HTMLElement): Cell {
     const div = (cls: string) => Object.assign(document.createElement("div"), { className: cls });
     const element = div("cs absolute inset-0") as HTMLDivElement;
     const ov = Object.fromEntries((["tl", "tr", "bl", "br", "ol", "or", "ot", "ob"] as const).map((k) => [k, div(`ov ov-${k}`)])) as Cell["ov"];
@@ -873,13 +917,14 @@ export class Viewer {
     planeSelect.value = String(PLANES.findIndex((p) => p.plane === (kind === "3d" ? "3d" : (orientation ?? "original"))));
     const remove = Object.assign(document.createElement("button"), { type: "button", className: "cell-close", textContent: "×", title: "Remove this view" });
     remove.setAttribute("aria-label", "Remove this view");
-    if (group !== "mpr") menus.append(planeSelect);
-    menus.append(presetSelect);
+    // a video has no planes and no window: its bar is under it
+    if (group !== "mpr" && kind !== "video") menus.append(planeSelect);
+    if (kind !== "video") menus.append(presetSelect);
     if (kind === "mpr") menus.append(slabSelect);
     const wrap = div("cell") as HTMLDivElement;
     wrap.tabIndex = 0;
     if (orientation) wrap.dataset.plane = orientation;
-    if (kind === "3d") wrap.dataset.kind = "3d";
+    if (kind === "3d" || kind === "video") wrap.dataset.kind = kind;
     const contours = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     contours.setAttribute("class", "cell-contours");
     contours.setAttribute("aria-hidden", "true");
@@ -890,7 +935,14 @@ export class Viewer {
     const id = `vp${++this.cellIds}-${kind}${orientation ? `-${orientation}` : ""}`;
     this.engine.enableElement({
       viewportId: id,
-      type: kind === "stack" ? Enums.ViewportType.STACK : kind === "3d" ? Enums.ViewportType.VOLUME_3D : Enums.ViewportType.ORTHOGRAPHIC,
+      type:
+        kind === "stack"
+          ? Enums.ViewportType.STACK
+          : kind === "3d"
+            ? Enums.ViewportType.VOLUME_3D
+            : kind === "video"
+              ? Enums.ViewportType.VIDEO
+              : Enums.ViewportType.ORTHOGRAPHIC,
       element,
       defaultOptions: {
         background: [0, 0, 0],
@@ -898,7 +950,7 @@ export class Viewer {
         ...(kind === "3d" ? { orientation: Enums.OrientationAxis.CORONAL } : orientation ? { orientation: orientation as Enums.OrientationAxis } : {}),
       },
     });
-    this.groupOf({ group }).addViewport(id, ENGINE);
+    if (kind !== "video") this.groupOf({ group }).addViewport(id, ENGINE);
     const cell: Cell = {
       i, id, kind, orientation, group, element, wrap, ov, note, bar, dot: dotEl, scale, masks, contours, presetSelect, slabSelect, planeSelect,
       viewport: this.engine.getViewport(id),
@@ -1058,19 +1110,21 @@ export class Viewer {
 
   private dropCell(cell: Cell, remove = true) {
     if (cell.playing) this.cine(false, cell);
+    cell.video?.destroy();
+    cell.video = undefined;
     // the segmentations laid on it (none taken away from a viewport that had none)
     segmentation.removeSegmentationRepresentations(cell.id, {}, true);
     try {
       toolUtilities.stackPrefetch.disable(cell.element);
     } catch {}
-    this.groupOf(cell).removeViewports(ENGINE, cell.id);
+    if (cell.kind !== "video") this.groupOf(cell).removeViewports(ENGINE, cell.id);
     if (remove) {
       this.engine.disableElement(cell.id);
       cell.wrap.remove();
     }
   }
 
-  private async show(cell: Cell, id: string, at: number | null = null) {
+  private async show(cell: Cell, id: string, at: number | null = null): Promise<void> {
     if (cell.playing) this.cine(false, cell);
     cell.seriesId = id;
     cell.note.textContent = "Loading…";
@@ -1083,6 +1137,17 @@ export class Viewer {
       return;
     }
     if (cell.seriesId !== id) return;
+    // a video goes in a video viewport, images in a stack one: the cell is made again for it
+    if (data.video !== (cell.kind === "video")) {
+      const next = this.makeCell(cell.i, data.video ? "video" : "stack", null, "stack", cell.wrap);
+      next.invert = cell.invert;
+      this.dropCell(cell);
+      this.cells[cell.i] = next;
+      this.frame();
+      this.refit();
+      return this.show(next, id, at);
+    }
+    if (data.video) return this.showVideo(cell, data);
     Object.assign(cell, { data, failed: new Set(), preset: 0, rotation: 0, count: data.slots.length });
     cell.presetSelect.value = "0";
     if (!data.slots.length) {
@@ -1109,6 +1174,63 @@ export class Viewer {
     this.emit();
   }
 
+  /** A video series: its first video in the cell's video viewport, and the bar under it. */
+  private async showVideo(cell: Cell, data: Loaded) {
+    Object.assign(cell, { data, failed: new Set(), preset: 0, rotation: 0, count: 1, index: 0 });
+    const slot = data.slots[0];
+    if (!slot) {
+      cell.note.textContent = "This series has no video";
+      return this.emit();
+    }
+    const id = data.series.ID;
+    try {
+      // with a login, the request is signed by the page's service worker (lib/session.ts)
+      await videosReady();
+    } catch (e) {
+      cell.note.textContent = (e as Error).message;
+      return this.emit();
+    }
+    if (cell.seriesId !== id) return;
+    const viewport = cell.viewport as unknown as Types.IVideoViewport;
+    const cine = playback(slot.meta, slot.frames);
+    // Cornerstone's setVideo waits for the video's metadata and never hears of a failure: the
+    // element's error ends the wait
+    const element: HTMLVideoElement = (viewport as any).videoElement;
+    const failed = new Promise<never>((_, reject) => element.addEventListener("error", () => reject(new Error("no video")), { once: true }));
+    try {
+      await Promise.race([viewport.setVideo(slot.imageId, cine.start), failed]);
+      // it starts by itself: stopped at its first frame, which a seek draws
+      viewport.pause();
+      await viewport.setFrameNumber(cine.start);
+    } catch {
+      if (cell.seriesId !== id) return;
+      cell.note.textContent = await whyNoVideo(slot.imageId.slice("wadors:".length).replace(/\/frames\/1$/, "/rendered"));
+      return this.emit();
+    }
+    if (cell.seriesId !== id) return;
+    cell.note.textContent = "";
+    cell.video?.destroy();
+    cell.video = videoControl(
+      viewport,
+      slot.frames,
+      cine,
+      () => {
+        if (cell.playing !== cell.video?.playing()) {
+          cell.playing = !!cell.video?.playing();
+          this.emit();
+        }
+      },
+      (why) => {
+        cell.note.textContent = why;
+        cell.playing = false;
+        this.emit();
+      },
+    );
+    cell.wrap.append(cell.video.bar);
+    this.overlays(cell);
+    this.emit();
+  }
+
   // the cm scale on the image: the tool can only start once an image is drawn
   private measureFit(cell: Cell) {
     try {
@@ -1120,6 +1242,15 @@ export class Viewer {
     const { ov, data } = cell;
     if (!data?.slots.length) return;
     const p = data.study.PatientMainDicomTags, t = data.study.MainDicomTags, st = data.series.MainDicomTags;
+    if (cell.kind === "video") {
+      // a video: who and what, and its size; no window, plane or scale (its bar says where it is)
+      const slot = data.slots[0];
+      ov.tl.textContent = [`${st.Modality || ""} ${st.SeriesNumber ?? ""}  ${st.SeriesDescription || ""}`.trim(), `${num(slot.meta, "00280011", 0)} × ${num(slot.meta, "00280010", 0)}  ·  video`].join("\n");
+      ov.tr.textContent = `${personName(p.PatientName)}\n${[p.PatientID, sexAge(p.PatientSex, p.PatientBirthDate, t.StudyDate)].filter(Boolean).join("  ·  ")}\n${t.StudyDescription || ""}\n${formatDate(t.StudyDate)} ${formatTime(t.StudyTime)}`;
+      for (const k of ["bl", "br", "ol", "or", "ot", "ob"] as const) ov[k].textContent = "";
+      cell.scale.innerHTML = "";
+      return;
+    }
     let slot: Slot, index: number, count: number;
     if (cell.kind === "3d") {
       slot = data.slots[Math.floor(data.slots.length / 2)];
@@ -1954,6 +2085,7 @@ export class Viewer {
   step(n: number) {
     const cell = this.active();
     if (cell.kind === "3d") return;
+    if (cell.kind === "video") return cell.video?.step(n);
     if (cell.kind === "stack") this.go(cell.index + n);
     else utilities.scroll(cell.viewport as any, { delta: n });
   }
@@ -2100,10 +2232,24 @@ export class Viewer {
   }
   cine(on?: boolean, cell = this.active()) {
     on ??= !cell.playing;
+    if (cell.kind === "video") {
+      cell.video?.toggle(on);
+      cell.playing = !!cell.video?.playing();
+      return this.emit();
+    }
     if (cell.count < 2 || cell.kind === "3d") return;
     cell.playing = on;
-    if (on) toolUtilities.cine.playClip(cell.element, { framesPerSecond: 15, loop: true });
-    else toolUtilities.cine.stopClip(cell.element);
+    if (on) {
+      // as the file's Cine module says (viewer/cine.ts), at the rate of its first image
+      const slot = cell.data?.slots[cell.kind === "stack" ? cell.index : 0];
+      const cine = playback(slot?.meta, slot?.frames ?? cell.count);
+      toolUtilities.cine.playClip(cell.element, {
+        framesPerSecond: cine.fps,
+        ...(cine.frameTimeVector && slot?.frames === cell.count ? { frameTimeVector: cine.frameTimeVector } : {}),
+        loop: true,
+        bounce: cine.sweep,
+      });
+    } else toolUtilities.cine.stopClip(cell.element);
     this.emit();
   }
   /** The active viewport as drawn (image, measurements and text), as a PNG. */
