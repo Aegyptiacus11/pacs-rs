@@ -44,6 +44,12 @@ const ALLOWED: &[(&str, &str, Side, &str)] = &[
         "Study Description is sent unasked; the reference sends it only for includefield",
     ),
     (
+        "instances",
+        "00083002",
+        Side::Pacs,
+        "Available Transfer Syntax UID is sent unasked, as PS3.18 10.6.3.3.3 allows: viewers tell a video by it",
+    ),
+    (
         "metadata",
         "7FE00010",
         Side::Reference,
