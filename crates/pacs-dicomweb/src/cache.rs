@@ -72,6 +72,19 @@ impl Validator {
         }
     }
 
+    /// The same validator, strong: for a single-part body that is the same bytes whenever
+    /// the tag is (a stored video), which a range request's If-Range compares strongly
+    /// (RFC 9110 13.1.5).
+    pub(crate) fn strong(mut self) -> Validator {
+        self.etag = self.etag.trim_start_matches("W/").to_owned();
+        self
+    }
+
+    /// The entity tag, as sent.
+    pub(crate) fn etag(&self) -> &str {
+        &self.etag
+    }
+
     /// Whether the client already holds this response (If-None-Match, compared weakly).
     pub(crate) fn matches(&self, headers: &HeaderMap) -> bool {
         let opaque = |tag: &str| tag.trim().trim_start_matches("W/").to_owned();

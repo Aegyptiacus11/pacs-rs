@@ -23,6 +23,7 @@ mod rendered;
 pub mod schema;
 mod scope;
 mod stow;
+mod video;
 mod wado;
 mod xml;
 

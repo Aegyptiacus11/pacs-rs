@@ -10,6 +10,7 @@ pub mod observed;
 pub use modify::{Modified, ModifyError};
 mod modify;
 mod trash;
+pub mod video;
 
 use bytes::Bytes;
 use dicom_dictionary_std::tags;
@@ -112,6 +113,8 @@ pub struct Archive {
     frames_alone_from: u64,
     /// Where the frames of files are, once found.
     layouts: Arc<Mutex<frames::Layouts>>,
+    /// Where the video streams of files are, once found ([`video`]).
+    video_layouts: Arc<Mutex<frames::Layouts<pacs_core::video::VideoLayout>>>,
     /// Days a deletion keeps its files in the trash; 0: deleted at once ([`trash`]).
     trash_days: u64,
     /// Note each study that takes in an instance, for the rules that forward studies.
@@ -150,6 +153,7 @@ impl Archive {
             reading: Arc::new(Semaphore::new(read_permits(DEFAULT_READ_LIMIT))),
             frames_alone_from: frames::DEFAULT_FRAMES_ALONE_FROM,
             layouts: Arc::default(),
+            video_layouts: Arc::default(),
             trash_days: 0,
             forwarding: false,
             spooled_header_max: SPOOLED_HEADER_MAX,

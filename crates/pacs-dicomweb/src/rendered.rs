@@ -8,6 +8,7 @@ use axum::http::header::{ACCEPT, CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 use pacs_core::Instance;
 use pacs_core::render::{self, RenderError, Rendering, Viewport, Window};
+use pacs_core::video;
 
 use crate::media::{Accept, rendered_type};
 use crate::schema::{Binary, Problem};
@@ -102,18 +103,20 @@ async fn rendered(
 
 /// Renders an instance (WADO-RS).
 ///
-/// Its first frame as a picture: monochrome through its rescale and a window (the one asked for, else the file's first, else its range of values), colour as RGB.
+/// Its first frame as a picture: monochrome through its rescale and a window (the one asked for, else the file's first, else its range of values), colour as RGB. A video (MPEG-2, H.264, HEVC) is its stream as stored: an MP4 as `video/mp4`, MPEG-2 video as `video/mpeg`, a byte range of it on request (`Range`, answered 206).
 #[utoipa::path(
     get,
     path = "/studies/{study}/series/{series}/instances/{instance}/rendered",
     tag = "DICOMweb",
     params(("study" = String, Path, description = "Study Instance UID."), ("series" = String, Path, description = "Series Instance UID."), ("instance" = String, Path, description = "SOP Instance UID."), ("window" = Option<String>, Query, description = "`center,width,function`, the function `linear`, `linear-exact` or `sigmoid`."), ("viewport" = Option<String>, Query, description = "`vw,vh`, or `vw,vh,sx,sy,sw,sh` with a region of the frame: the picture fits the viewport, its proportions kept."), ("quality" = Option<u8>, Query, description = "JPEG quality, 1 to 100 (90).")),
     responses(
-        (status = 200, description = "The picture.", body = Binary, content_type = "image/jpeg"),
-        (status = 400, description = "A parameter that is not one, or not a valid value.", body = Problem),
+        (status = 200, description = "The picture, or the video.", body = Binary, content_type = "image/jpeg"),
+        (status = 206, description = "The bytes of the video the `Range` header asks for.", body = Binary, content_type = "video/mp4"),
+        (status = 400, description = "A parameter that is not one, or not a valid value; window, viewport or quality asked of a video.", body = Problem),
         (status = 404, description = "No such instance.", body = Problem),
-        (status = 406, description = "`Accept` takes neither JPEG nor PNG.", body = Problem),
-        (status = 422, description = "An instance this server does not render (no pixel data, a photometric interpretation it does not take), or a viewport region past the frame.", body = Problem)
+        (status = 406, description = "`Accept` takes neither JPEG nor PNG (for a video: not its type), or a video stored in a form this server does not render (H.264 or HEVC in an MPEG-2 transport stream).", body = Problem),
+        (status = 416, description = "A `Range` that starts past the end of the video."),
+        (status = 422, description = "An instance this server does not render (no pixel data, a photometric interpretation it does not take), a viewport region past the frame, or pixel data that is not the video its transfer syntax says.", body = Problem)
     )
 )]
 pub(crate) async fn instance(
@@ -122,6 +125,24 @@ pub(crate) async fn instance(
     Path((study, series, instance)): Path<(String, String, String)>,
     Query(params): Params,
 ) -> Result<Response, ApiError> {
+    let entry = state
+        .archive
+        .index()
+        .instance(&study, &series, &instance)
+        .await?
+        .ok_or_else(|| ApiError::not_found("no such instance"))?;
+    if video::codec(&entry.transfer_syntax_uid).is_some() {
+        // A server need not support every parameter (PS3.18 8.3.5.1); a video is sent as it
+        // is stored, so none that would change it is.
+        let rendering = rendering(&params)?;
+        if rendering.window.is_some() || rendering.viewport.is_some() || rendering.quality.is_some()
+        {
+            return Err(ApiError::bad_request(
+                "a video is rendered as it is stored: window, viewport and quality are not supported for it",
+            ));
+        }
+        return crate::video::rendered(state, &headers, entry).await;
+    }
     rendered(state, &headers, (&study, &series, &instance), 1, &params).await
 }
 

@@ -60,6 +60,11 @@ impl Accept {
                 .collect()
         }))
     }
+
+    /// The ranges asked for, those of quality 0 left out; `None` without a header.
+    pub fn ranges(&self) -> Option<&[MediaType]> {
+        self.0.as_deref()
+    }
 }
 
 /// How to send content whose parts are `part_type` in transfer syntax `ts`.
