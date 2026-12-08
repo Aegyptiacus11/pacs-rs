@@ -16,7 +16,9 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 900 },
         // WebGL in software, so the viewer draws the same on any machine, CI's included
-        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+        // pacs.test as a secure origin, as an HTTPS deployment is: the service worker that signs
+        // video requests registers only on one (video.spec.ts)
+        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--unsafely-treat-insecure-origin-as-secure=http://pacs.test"] },
       },
     },
   ],
