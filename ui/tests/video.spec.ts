@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { test, expect, fixture } from "./pacs";
+import { test, expect, fixture, FIRST_IMAGE } from "./pacs";
 
 // A real video and a real ECG (OHIF's test data), as a pacs-server answered for them:
 // the horse's eye filmed by an ESCAPE CX-PRIME (H.264 in an MP4, 3360 frames), and an
@@ -47,7 +47,8 @@ test("a video is told by its transfer syntax, shown as one, and no frame of it i
   });
   await page.goto(`#/view/${VIDEO_STUDY}`);
   const cell = page.locator('.cell[data-kind="video"]');
-  await expect(cell).toBeVisible();
+  // the viewer and the series load as slowly as the first image of other series do
+  await expect(cell).toBeVisible(FIRST_IMAGE);
   await expect(cell.locator(".ov-tl")).toContainText("1920 × 1080  ·  video");
   // the series list shows an icon, not a frame: a video's frames are a stream
   await expect(page.getByTitle("A video")).toBeVisible();
@@ -69,7 +70,7 @@ test("a video the server does not render says why", async ({ page, pacs }) => {
   // as pacs-rs answers for H.264 in an MPEG-2 transport stream
   pacs.on("GET", RENDERED, () => ({ status: 406, json: { error: "the video is stored as H264 in TransportStream" } }));
   await page.goto(`#/view/${VIDEO_STUDY}`);
-  await expect(page.locator('.cell[data-kind="video"] .ov-note')).toContainText("stored in a form the server does not send as a video");
+  await expect(page.locator('.cell[data-kind="video"] .ov-note')).toContainText("stored in a form the server does not send as a video", FIRST_IMAGE);
 });
 
 test("a study of a waveform alone says so, and lists it with its file", async ({ page }) => {
@@ -95,8 +96,8 @@ test("with a login, the video's requests carry the token, added by the page's se
     return route.fulfill({ status: 200, headers: { "content-type": "video/mp4", "accept-ranges": "bytes" }, body: body! });
   });
   await page.goto(`#/view/${VIDEO_STUDY}`);
-  await expect(page.locator('.cell[data-kind="video"]')).toBeVisible();
-  await expect.poll(() => authorizations.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(page.locator('.cell[data-kind="video"]')).toBeVisible(FIRST_IMAGE);
+  await expect.poll(() => authorizations.length, FIRST_IMAGE).toBeGreaterThan(0);
   expect(authorizations.every((a) => a?.startsWith("Bearer e30."))).toBe(true);
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain("media-auth.js?web=%2Fdicom-web%2F");
 });
