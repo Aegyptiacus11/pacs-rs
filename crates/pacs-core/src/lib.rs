@@ -27,6 +27,7 @@ pub mod public_ids;
 pub mod real;
 pub mod render;
 pub mod transcode;
+pub mod video;
 pub mod wire;
 
 #[derive(Debug, thiserror::Error)]
