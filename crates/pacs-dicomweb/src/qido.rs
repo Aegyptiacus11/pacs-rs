@@ -645,6 +645,12 @@ pub(crate) async fn study_instances(
                 "00080056",
                 json!({"vr": "CS", "Value": ["ONLINE"]}),
             );
+            // retrieved as it is stored, without loss (PS3.18 10.6.3.3.3, PS3.4 C.6.1.1.5.2)
+            put(
+                &mut attributes,
+                "00083002",
+                uid(&instance.transfer_syntax_uid),
+            );
             put(
                 &mut attributes,
                 "0020000D",
@@ -724,6 +730,12 @@ pub(crate) async fn instances(
                 &mut attributes,
                 "00080056",
                 json!({"vr": "CS", "Value": ["ONLINE"]}),
+            );
+            // retrieved as it is stored, without loss (PS3.18 10.6.3.3.3, PS3.4 C.6.1.1.5.2)
+            put(
+                &mut attributes,
+                "00083002",
+                uid(&instance.transfer_syntax_uid),
             );
             put(
                 &mut attributes,

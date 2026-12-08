@@ -33,6 +33,7 @@ zune-jpegxl = { version = "0.5.2", default-features = false, features = ["std"] 
 real = ["dep:dicom-transfer-syntax-registry"]
 
 [dev-dependencies]
+sha2 = "0.11.1"
 dicom-dictionary-std = "0.10.0"
 pacs-core = { path = ".", features = ["real"] }
 

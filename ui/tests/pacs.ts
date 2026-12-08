@@ -26,7 +26,7 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-type Answer = { status?: number; json?: unknown; body?: string; headers?: Record<string, string> };
+type Answer = { status?: number; json?: unknown; body?: string | Buffer; headers?: Record<string, string> };
 type Handler = (route: Route, url: URL) => Answer | Promise<Answer>;
 
 export class Pacs {
@@ -46,6 +46,9 @@ export class Pacs {
     this.on("GET", "/ui/api/server", () => ({ json: fixture("server.json") }));
     // the remote archives, which a study's Send to asks for when its menu opens
     this.on("GET", "/modalities", () => ({ json: fixture("remote-modalities.json") }));
+    // the search for a series' instances the viewer makes for their transfer syntaxes, which
+    // the recordings predate: no answer is no video
+    this.on("GET", /^\/dicom-web\/studies\/[\d.]+\/series\/[\d.]+\/instances$/, () => ({ json: [] }));
     this.on("GET", /^\/studies\/[\w-]+\/(series|statistics)$/, (_, url) => {
       const [, , id, what] = url.pathname.split("/");
       return { json: fixture(`study-${id}-${what}.json`) };
@@ -89,7 +92,7 @@ export class Pacs {
       return route.fulfill({
         status: answer.status ?? 200,
         headers: answer.headers,
-        contentType: answer.json !== undefined ? "application/json" : "text/plain",
+        contentType: answer.json !== undefined ? "application/json" : (answer.headers?.["content-type"] ?? "text/plain"),
         body: answer.json !== undefined ? JSON.stringify(answer.json) : (answer.body ?? ""),
       });
     });

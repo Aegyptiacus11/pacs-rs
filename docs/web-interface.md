@@ -2,7 +2,7 @@
 
 At `/ui/` (`/` redirects there), on the same REST API and DICOMweb as any other client. Built with
 React, [shadcn/ui](https://ui.shadcn.com/) (Radix primitives, Tailwind) and lucide icons; the
-viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0.
+viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video viewport included.
 
 - **Layout**: a rail down the left side to go places (Studies, Patients, Remote for a role
   with `remote`, Server for an administrator, Settings), a bar along the top
@@ -151,6 +151,22 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0.
   Selections, from pacs-rs or not, are read when it opens; its key image series opens the
   panel. A saved key image is taken off by deleting its series. Arrows are kept with the
   measurements, not in the Key Object Selection: as such they are the viewer's own.
+- **Videos**: a series in an MPEG-2, H.264 or HEVC transfer syntax (an endoscopy, an
+  ultrasound clip) opens in a video viewport, told by the transfer syntax its search answer
+  gives ([DICOMweb](dicomweb.md#video)); its thumbnail is a video icon. A bar under it plays and
+  pauses (Space or Cine), steps a frame (← →), scrubs, shows the time and the frame, sets the
+  speed and loops or sweeps (forth, then back). It starts as the file's Cine module says
+  (PS3.3 C.7.6.5): the frames between Start Trim and Stop Trim, sweeping when Preferred
+  Playback Sequencing is 1; the time is the stream's own. Going back in a sweep is a frame at a
+  time, as fast as the browser seeks. A browser that does not decode the coding (MPEG-2 in
+  every browser, HEVC in most, H.264 in Playwright's Chromium) shows why instead; so does a
+  video the server does not render. Cine of images follows the same module: the rate
+  recommended for display, else the Frame Time Vector or Frame Time, else the Cine Rate, else
+  15 frames a second, sweeping when the file asks.
+- **What is not shown**: structured reports, waveforms (ECG, hemodynamic, electrophysiology,
+  respiratory), audio and presentation states are listed among the series with what each is
+  and a link to download the file, and never hung; a study of nothing else opens on a viewport
+  that says so.
 - **PDF documents**: a report, a scanned request or any PDF joins a study from its ⋯ menu,
   Attach PDF… (a role with `write`): the server makes it an Encapsulated PDF instance of the
   study, in a series of its own titled by the file's name ([REST API](rest-api.md)). A file

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use pacs_core::Instance;
 use pacs_core::frames::{Frame, FrameLayout, FramePlan};
-use pacs_core::wire::{PixelDataSearch, pixel_data_at};
+use pacs_core::wire::{PixelDataAt, PixelDataSearch, pixel_data_at};
 use pacs_index::InstanceEntry;
 
 use crate::Archive;
@@ -32,24 +32,51 @@ const LAST_READ: u64 = 32 << 20;
 /// How much memory the layouts kept may take ([`FrameLayout::weight`]).
 const LAYOUTS_WEIGHT: usize = 32 << 20;
 
-/// The layouts of the files frames were last asked of, the oldest dropped first. A file
-/// without one is kept too, so that it is not searched at each request.
-#[derive(Debug, Default)]
-pub(crate) struct Layouts {
-    by_key: HashMap<String, (Stamp, Option<Arc<FrameLayout>>)>,
+/// The layouts of the files frames (or a video) were last asked of, the oldest dropped
+/// first. A file without one is kept too, so that it is not searched at each request.
+#[derive(Debug)]
+pub(crate) struct Layouts<L = FrameLayout> {
+    by_key: HashMap<String, (Stamp, Option<Arc<L>>)>,
     order: VecDeque<String>,
     weight: usize,
 }
 
-/// What changes when the file under a key does: when it was received, and its size.
-type Stamp = (i64, i64);
+impl<L> Default for Layouts<L> {
+    fn default() -> Self {
+        Layouts {
+            by_key: HashMap::new(),
+            order: VecDeque::new(),
+            weight: 0,
+        }
+    }
+}
 
-fn weight(key: &str, layout: &Option<Arc<FrameLayout>>) -> usize {
+/// A layout's room in memory.
+pub(crate) trait Weighed {
+    fn weight(&self) -> usize;
+}
+
+impl Weighed for FrameLayout {
+    fn weight(&self) -> usize {
+        FrameLayout::weight(self)
+    }
+}
+
+impl Weighed for pacs_core::video::VideoLayout {
+    fn weight(&self) -> usize {
+        pacs_core::video::VideoLayout::weight(self)
+    }
+}
+
+/// What changes when the file under a key does: when it was received, and its size.
+pub(crate) type Stamp = (i64, i64);
+
+fn weight<L: Weighed>(key: &str, layout: &Option<Arc<L>>) -> usize {
     2 * key.len() + 64 + layout.as_ref().map_or(0, |layout| layout.weight())
 }
 
-impl Layouts {
-    fn get(&self, key: &str, stamp: Stamp) -> Option<Option<Arc<FrameLayout>>> {
+impl<L: Weighed> Layouts<L> {
+    pub(crate) fn get(&self, key: &str, stamp: Stamp) -> Option<Option<Arc<L>>> {
         let (known, layout) = self.by_key.get(key)?;
         (*known == stamp).then(|| layout.clone())
     }
@@ -61,7 +88,7 @@ impl Layouts {
         }
     }
 
-    fn put(&mut self, key: &str, stamp: Stamp, layout: Option<Arc<FrameLayout>>) {
+    pub(crate) fn put(&mut self, key: &str, stamp: Stamp, layout: Option<Arc<L>>) {
         self.forget(key);
         let added = weight(key, &layout);
         if added > LAYOUTS_WEIGHT {
@@ -120,21 +147,33 @@ impl Archive {
         layout
     }
 
-    async fn find_layout(
+    /// The start of a stored file up to its Pixel Data element, and where that is; `None`
+    /// when it is not found in the first [`LAST_READ`] bytes or the file is not one to walk.
+    pub(crate) async fn pixel_data_start(
         &self,
         key: &str,
         size: u64,
-    ) -> Result<Option<FrameLayout>, pacs_store::Error> {
+    ) -> Result<Option<(Bytes, PixelDataAt)>, pacs_store::Error> {
         let mut want = FIRST_READ.min(size);
-        let (start, at) = loop {
+        loop {
             let start = self.store.get_range(key, 0..want).await?;
             match pixel_data_at(&start) {
-                PixelDataSearch::Found(at) => break (start, at),
+                PixelDataSearch::Found(at) => return Ok(Some((start, at))),
                 PixelDataSearch::NotIn if want < size && want < LAST_READ => {
                     want = (want * 8).min(size);
                 }
                 PixelDataSearch::NotIn | PixelDataSearch::Unreadable => return Ok(None),
             }
+        }
+    }
+
+    async fn find_layout(
+        &self,
+        key: &str,
+        size: u64,
+    ) -> Result<Option<FrameLayout>, pacs_store::Error> {
+        let Some((start, at)) = self.pixel_data_start(key, size).await? else {
+            return Ok(None);
         };
         // The file cut before its pixel data reads as an instance, in the room its size asks.
         let header = start.slice(..at.element);

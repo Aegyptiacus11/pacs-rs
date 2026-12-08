@@ -168,6 +168,50 @@ export async function changePassword(current: string, next: string) {
   signedOut();
 }
 
+/** Whether the page's video requests are signed: at once without a login; with one, once
+ * the worker of public/media-auth.js controls the page. */
+let mediaReady: Promise<void> = Promise.resolve();
+
+/** With a login, a service worker adds the Authorization header to the viewer's video
+ * requests, which a <video> element cannot send itself (public/media-auth.js). It asks this
+ * page for the header each time. */
+export function startMediaAuth(web: URL) {
+  if (!authOn) return;
+  if (!("serviceWorker" in navigator)) {
+    mediaReady = Promise.reject(new Error("This browser cannot play videos when the server asks for a login: it has no service workers (an HTTPS address is needed)."));
+    // looked at only when a video is opened
+    mediaReady.catch(() => {});
+    return;
+  }
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type !== "media-auth" || !event.ports[0]) return;
+    const port = event.ports[0];
+    authHeaders().then(
+      (h) => port.postMessage(h.Authorization ?? null),
+      () => port.postMessage(null),
+    );
+  });
+  const script = new URL("media-auth.js", location.href);
+  script.searchParams.set("web", web.pathname);
+  mediaReady = navigator.serviceWorker
+    .register(script, { scope: "./" })
+    .then(() => navigator.serviceWorker.ready)
+    .then(async () => {
+      // the first load of the page is not controlled until the worker claims it
+      if (navigator.serviceWorker.controller) return;
+      await new Promise<void>((resolve) => navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true }));
+    })
+    .catch((e) => {
+      throw new Error(`Videos cannot be played: the service worker that signs their requests did not start (${e instanceof Error ? e.message : e}).`);
+    });
+  mediaReady.catch(() => {});
+}
+
+/** Resolves when a video URL may be given to a <video> element; rejects with why it cannot. */
+export function videosReady(): Promise<void> {
+  return mediaReady;
+}
+
 /** A URL the browser can follow by itself for `path` (relative to the server's root, with
  * its query): with a download token good for a minute when the server asks for a login. */
 export async function downloadUrl(path: string): Promise<string> {

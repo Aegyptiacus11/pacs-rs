@@ -117,6 +117,14 @@ The token is good for one minute and for `GET` on that path alone, query include
 It is the only token a URL may carry: an access token in a query is refused, and so is a
 download token in the header. The request log leaves it out.
 
+A video in the viewer is fetched by the browser's `<video>` element, in many ranges over the
+time it plays: no header of its own, and longer than a download token lasts. The web interface
+registers a service worker (`/ui/media-auth.js`) that adds the page's `Authorization` header to
+those requests, a `GET` of a rendered resource under DICOMweb from a media element, and to no
+others; it asks the page for the header each time and keeps no token. The token stays out of
+the URL, as RFC 9700 4.3.2 asks. A browser registers service workers only on HTTPS (or
+localhost): over plain HTTP with the login on, videos do not play, and the viewer says so.
+
 Behind a proxy that serves pacs-rs under a prefix, set `PACS_AUTH_COOKIE_PATH` to the path of
 `/auth` as the browser sees it (`/pacs/auth`). The cookie is `Secure`: over plain HTTP on
 localhost, `PACS_AUTH_COOKIE_SECURE=false` lets a browser keep it.

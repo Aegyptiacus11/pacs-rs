@@ -14,9 +14,14 @@ export default defineConfig({
       name: "chromium",
       use: {
         ...devices["Desktop Chrome"],
+        // the full Chromium, headless: the headless shell ignores the secure-origin flag below and
+        // has no service workers on pacs.test
+        channel: "chromium",
         viewport: { width: 1440, height: 900 },
         // WebGL in software, so the viewer draws the same on any machine, CI's included
-        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+        // pacs.test as a secure origin, as an HTTPS deployment is: the service worker that signs
+        // video requests registers only on one (video.spec.ts)
+        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--unsafely-treat-insecure-origin-as-secure=http://pacs.test"] },
       },
     },
   ],

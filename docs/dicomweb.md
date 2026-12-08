@@ -5,11 +5,11 @@ with its parameters and statuses, is in the [reference](api-reference.md#dicomwe
 
 | Request | |
 |---|---|
-| `GET /studies`, `/studies/{study}/series`, `/studies/{study}/instances`, `.../series/{series}/instances` | QIDO-RS; counts, Modalities in Study and Retrieve URL always included |
+| `GET /studies`, `/studies/{study}/series`, `/studies/{study}/instances`, `.../series/{series}/instances` | QIDO-RS; counts, Modalities in Study and Retrieve URL always included, and each instance's Available Transfer Syntax UID |
 | `GET /studies/{study}`, `.../series/{series}`, `.../instances/{instance}` | WADO-RS retrieve, `multipart/related; type="application/dicom"`, as stored or transcoded (below) |
 | `GET .../metadata` (study, series, instance) | DICOM JSON without pixel data |
 | `GET .../instances/{instance}/frames/{list}` | frames as stored or transcoded: `application/octet-stream` or the compressed type of PS3.18 Table 8.7.3-5 |
-| `GET .../instances/{instance}/rendered`, `.../frames/{frame}/rendered` | a frame as a picture, JPEG or PNG ([below](#rendered)) |
+| `GET .../instances/{instance}/rendered`, `.../frames/{frame}/rendered` | a frame as a picture, JPEG or PNG, or a video as it is stored ([below](#rendered)) |
 | `GET .../instances/{instance}/bulkdata/{path}` | a value metadata names by a BulkDataURI ([below](#bulk-data)) |
 | `POST /studies`, `POST /studies/{study}` | STOW-RS, `application/dicom` parts, or DICOM JSON or XML with bulk data ([below](#storing-metadata-and-bulk-data)) |
 
@@ -36,6 +36,11 @@ PS3.18 Table 10.6.1-5 and a few more the index keeps.
 | A study's series | Modality, Series Instance UID, Series Number, Performed Procedure Step Start Date and Time, Request Attributes Sequence (its Scheduled Procedure Step ID and Requested Procedure ID); and Series Description |
 | A series' instances | SOP Class UID, SOP Instance UID, Instance Number |
 | A study's instances | the keys of a study's series and of a series' instances; each instance comes with its series' attributes (PS3.18 10.6.1.2.1, 10.6.3.3.3) |
+
+Each instance found also comes with **Available Transfer Syntax UID** (0008,3002), the transfer
+syntax it is stored in, which it is retrieved in without loss (PS3.18 10.6.3.3.3, PS3.4
+C.6.1.1.5.2). Metadata leaves out the File Meta group (PS3.18 10.4.1.1.2): this is where a
+viewer learns that an instance is a video.
 
 - **Names** are matched without regard to case, as the standard lets a server choose
   (C.2.2.2.1.1); everything else is case-sensitive. Only the alphabetic group of a name is
@@ -123,6 +128,30 @@ prefers `image/png`; anything else is 406.
 
 `GET /dicom-web/studies/{study}/series/{series}/instances/{instance}/rendered?window=40,400,linear&viewport=256,256`
 is a 256 x 256 JPEG of a CT slice in an abdominal window.
+
+### Video
+
+A video, an instance in an MPEG-2, H.264 or HEVC transfer syntax, is rendered as the stream
+it holds (PS3.18 Table 8.7.4-1). PS3.5 has that stream in a container already: H.264 and HEVC in
+an MP4 or an MPEG-2 transport stream (8.2.7 to 8.2.11), MPEG-2 video in any (8.2.5, 8.2.6). Its
+fragments are joined and sent as they are, nothing decoded:
+
+| Stored | Rendered as |
+|---|---|
+| any video in an MP4 | `video/mp4` |
+| MPEG-2 video in anything else | `video/mpeg` |
+| H.264 or HEVC in a transport stream | not rendered (406): browsers do not play one, and no MP4 is made of it |
+
+- **`Accept`** takes it by its type, by `video/*` or by `*/*` (8.7.8.1), and anything else is
+  406; an `image/*` client gets no picture of a video.
+- **`Range`**: one byte range is answered with 206 Partial Content and its `Content-Range`, a
+  range that starts past the end with 416, several ranges with the whole stream (RFC 9110
+  section 14, which PS3.18 8.6.1.1 refers to). A browser needs this to start a video whose
+  index is at its end, and to seek. Only the bytes asked for are read from the store, a
+  megabyte at a time, so a long video is never held in memory.
+- **`ETag`** is strong, for `If-Range`: the same bytes whatever the `Accept` header.
+- `window`, `viewport` and `quality` are refused for a video (400): it is sent as it is stored,
+  which 8.3.5.1 allows. Its frames are not rendered one by one.
 
 ## Compression and transcoding
 

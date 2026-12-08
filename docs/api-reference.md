@@ -1514,7 +1514,7 @@ Permission, when the login is on: `read`.
 
 Renders an instance (WADO-RS).
 
-Its first frame as a picture: monochrome through its rescale and a window (the one asked for, else the file's first, else its range of values), colour as RGB.
+Its first frame as a picture: monochrome through its rescale and a window (the one asked for, else the file's first, else its range of values), colour as RGB. A video (MPEG-2, H.264, HEVC) is its stream as stored: an MP4 as `video/mp4`, MPEG-2 video as `video/mpeg`, a byte range of it on request (`Range`, answered 206).
 
 Permission, when the login is on: `read`.
 
@@ -1529,11 +1529,13 @@ Permission, when the login is on: `read`.
 
 | Status | Answer | |
 |---|---|---|
-| 200 | `image/jpeg` | The picture. |
-| 400 | [Problem](#problem) | A parameter that is not one, or not a valid value. |
+| 200 | `image/jpeg` | The picture, or the video. |
+| 206 | `video/mp4` | The bytes of the video the `Range` header asks for. |
+| 400 | [Problem](#problem) | A parameter that is not one, or not a valid value; window, viewport or quality asked of a video. |
 | 404 | [Problem](#problem) | No such instance. |
-| 406 | [Problem](#problem) | `Accept` takes neither JPEG nor PNG. |
-| 422 | [Problem](#problem) | An instance this server does not render (no pixel data, a photometric interpretation it does not take), or a viewport region past the frame. |
+| 406 | [Problem](#problem) | `Accept` takes neither JPEG nor PNG (for a video: not its type), or a video stored in a form this server does not render (H.264 or HEVC in an MPEG-2 transport stream). |
+| 416 | nothing | A `Range` that starts past the end of the video. |
+| 422 | [Problem](#problem) | An instance this server does not render (no pixel data, a photometric interpretation it does not take), a viewport region past the frame, or pixel data that is not the video its transfer syntax says. |
 
 ### `GET /dicom-web/studies/{study}/series/{series}/metadata`
 

@@ -5,6 +5,7 @@
 // (/ui/api/protocols), shared by every browser, and come first when they match.
 
 import { api } from "@/lib/api";
+import { UNSHOWN } from "@/lib/unshown";
 import { authFetch } from "@/lib/session";
 import { sortSeries } from "@/lib/studies";
 import { LAYOUTS } from "@/viewer/controller";
@@ -139,9 +140,10 @@ export type StudyContext = { study: any; series: any[]; prior: { study: any; ser
 
 const contexts = new Map<string, Promise<StudyContext>>();
 
-/** Series of no images of their own: documents, segmentations, reports, key image notes and
- * presentation states are read or laid over images, never hung in a viewport. */
-const NOT_HUNG = new Set(["DOC", "SEG", "RTSTRUCT", "SR", "KO", "PR"]);
+/** Series of no images of their own: documents, segmentations, key image notes are read or
+ * laid over images, and what this viewer does not show (reports, waveforms, audio,
+ * presentation states: UNSHOWN) is listed only; none is hung in a viewport. */
+const NOT_HUNG = new Set(["DOC", "SEG", "RTSTRUCT", "KO", ...Object.keys(UNSHOWN)]);
 const hung = (list: any[]) => list.filter((s) => !NOT_HUNG.has(s.MainDicomTags?.Modality));
 
 /** The study's series that have images, and its latest prior (an older study of the same patient) with its own. */

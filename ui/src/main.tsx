@@ -7,7 +7,8 @@ import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { UploadProvider } from "@/components/upload";
 import { App } from "@/app";
-import { restore } from "@/lib/session";
+import { restore, startMediaAuth } from "@/lib/session";
+import { WEB } from "@/lib/config";
 import { applyTheme } from "@/lib/theme";
 
 // before the first paint, so a dark choice never flashes light
@@ -15,6 +16,9 @@ applyTheme();
 
 // the session, if this browser has one; the app shows a spinner until it is known
 void restore();
+
+// with a login, the worker that signs the viewer's video requests
+startMediaAuth(WEB);
 
 // back on the page, the archive may have changed: what is shown is asked again
 const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } } });
