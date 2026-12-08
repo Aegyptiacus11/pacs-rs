@@ -4,7 +4,9 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, FileText, Layers, Shapes, Star } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Download, FileQuestionMark, FileText, Layers, Shapes, Star } from "lucide-react";
+import { DownloadLink } from "@/components/download-link";
+import { isUnshown, UNSHOWN } from "@/lib/unshown";
 import { isDocument } from "@/lib/documents";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +19,41 @@ import { cn } from "@/lib/utils";
 export const isSegmentation = (s: any) => ["SEG", "RTSTRUCT"].includes(s?.MainDicomTags?.Modality);
 
 export type Registry = Map<string, { study: any; series: any }>;
+
+/** A series this viewer does not show: what it is, and its file to download. */
+function Unshown({ series }: { series: any }) {
+  const t = series.MainDicomTags;
+  const what = UNSHOWN[t.Modality] ?? "A series";
+  const files: string[] = series.Instances ?? [];
+  const Icon = what.startsWith("A waveform") || what === "Audio" ? Activity : FileQuestionMark;
+  return (
+    <div className="flex w-full items-start gap-2.5 border-l-2 border-transparent px-2.5 py-1.5" title={`${what}: not shown in this viewer`}>
+      <div className="relative grid aspect-square w-16 shrink-0 place-items-center rounded-sm bg-muted text-muted-foreground">
+        <Icon className="size-6" strokeWidth={1.4} />
+      </div>
+      <div className="min-w-0 pt-0.5">
+        <div className="flex items-baseline gap-1.5 text-xs">
+          <span className="font-mono font-semibold text-muted-foreground">{t.Modality}</span>
+          <span className="text-muted-foreground tabular">
+            {t.SeriesNumber ?? "?"}/{files.length}
+          </span>
+        </div>
+        <div className="line-clamp-2 text-xs leading-snug">{t.SeriesDescription || "No description"}</div>
+        <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{what}, not shown here.</div>
+        {files[0] && (
+          <DownloadLink
+            path={`instances/${files[0]}/file`}
+            className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-selection hover:underline"
+            title={files.length > 1 ? `The first of its ${files.length} files` : "Its DICOM file"}
+          >
+            <Download className="size-3" />
+            Download{files.length > 1 ? " the first file" : " the file"}
+          </DownloadLink>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function StudySeries({ study, registry, shown, active, onPick }: { study: any; registry: Registry; shown: Set<string>; active: string | null; onPick: (id: string) => void }) {
   const series = useQuery({
@@ -38,6 +75,8 @@ function StudySeries({ study, registry, shown, active, onPick }: { study: any; r
         const overlay = isSegmentation(s);
         const document = isDocument(s);
         const keys = s.MainDicomTags.Modality === "KO";
+        const unshown = isUnshown(s);
+        if (unshown) return <Unshown key={s.ID} series={s} />;
         return (
           <button
             key={s.ID}
