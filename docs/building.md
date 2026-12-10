@@ -197,7 +197,7 @@ PACS_PRODUCT_NAME=PACS cargo build --release -p pacs-server      # without Docke
 ```
 
 The name goes where a program names itself: the Manufacturer of the key-image notes and
-documents the server makes, its Implementation Version Name (`PACS 0.17.0`; with the version,
+documents the server makes, its Implementation Version Name (`PACS 0.18.0`; with the version,
 16 characters at most), its default AE title (the name in capitals, letters and digits only:
 `PACS`), the agent of its HTTP warnings, the title of its API's description, the defaults of
 `PACS_AUTH_ISSUER`, `PACS_AUDIT_SOURCE_ID` and the Windows service, and the prefix of what the
