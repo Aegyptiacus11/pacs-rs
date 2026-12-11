@@ -1727,13 +1727,17 @@ Moves from a remote archive that run in the background.
 
 Lists the jobs.
 
-The moves running in the background and the latest 100 that are over, oldest first. They are kept in the index: a restart takes up the ones it was running. An account limited to projects has the jobs of its projects only.
+The moves running in the background and the latest 100 that are over, oldest first. They are kept in the index: a restart takes up the ones it was running. An account limited to projects has the jobs of its projects only. With `?expand`, the jobs themselves, as `/jobs/{id}` gives each: one request for a whole list.
 
 Permission, when the login is on: `remote`.
 
+| Send | Where | Type | |
+|---|---|---|---|
+| `expand` | query, optional | boolean | Answer with the jobs instead of their ids. `?expand` alone means true. |
+
 | Status | Answer | |
 |---|---|---|
-| 200 | list of string | The jobs' ids. |
+| 200 | list of string | The jobs' ids, or the jobs. |
 
 ### `GET /jobs/{id}`
 

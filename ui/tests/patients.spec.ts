@@ -6,7 +6,7 @@ const ADMIN = { login: "admin", role: "admin", permissions: ["read", "write", "r
 
 // the record's thumbnails are not what these tests are about: no image, "No preview"
 test.beforeEach(({ pacs }) => {
-  pacs.on("GET", /^\/series\/[\w-]+\/instances$/, () => ({ json: [] }));
+  pacs.on("GET", /^\/instances\/[\w-]+$/, () => ({ status: 404, json: { Message: "Unknown resource" } }));
 });
 
 /** The record of patient LITS-0 open, its actions menu open. */

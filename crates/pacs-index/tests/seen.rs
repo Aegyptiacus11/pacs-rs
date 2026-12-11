@@ -399,7 +399,13 @@ async fn a_patient_is_the_studies_the_account_sees() {
         let patient = reader.rest_patient(&shared).await.unwrap().unwrap();
         assert_eq!(patient.studies, [ids(&liver).study]);
         assert_eq!(
-            reader.patient_series_ids(&shared).await.unwrap(),
+            reader
+                .rest_patient_series(&shared)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|s| s.public_id)
+                .collect::<Vec<_>>(),
             [ids(&liver).series]
         );
         assert_eq!(
@@ -422,7 +428,7 @@ async fn a_patient_is_the_studies_the_account_sees() {
 
         // the other patient is no patient to this account
         assert!(reader.rest_patient(&other).await.unwrap().is_none());
-        assert!(reader.patient_series_ids(&other).await.unwrap().is_empty());
+        assert!(reader.rest_patient_series(&other).await.unwrap().is_empty());
         assert!(
             reader
                 .rest_patient_instances(&other)

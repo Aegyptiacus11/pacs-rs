@@ -69,7 +69,7 @@ async fn a_patient_is_its_studies() {
         assert_eq!(studies, expected);
         assert!(!p.is_stable);
 
-        assert_eq!(index.patient_series_ids(&patient).await.unwrap().len(), 3);
+        assert_eq!(index.rest_patient_series(&patient).await.unwrap().len(), 3);
         assert_eq!(
             index.rest_patient_instances(&patient).await.unwrap().len(),
             4

@@ -1225,10 +1225,25 @@ async fn jobs_stay_within_the_account_s_projects() {
     let jobs = get(app, "/jobs", &token).await;
     assert_eq!(jobs.status, StatusCode::OK, "{}", jobs.body);
     assert_eq!(listed(&jobs), own);
-    for id in own {
+    let mut each = Vec::new();
+    for id in &own {
         let one = get(app, &format!("/jobs/{id}"), &token).await;
         assert_eq!(one.status, StatusCode::OK, "job {id}: {}", one.body);
+        each.push(one.body);
     }
+    // the same jobs in one request, each as /jobs/{id} gives it
+    // (ElapsedMs aside: the clock runs between the requests)
+    let timeless = |mut jobs: Value| {
+        for job in jobs.as_array_mut().unwrap() {
+            job.as_object_mut().unwrap().remove("ElapsedMs");
+        }
+        jobs
+    };
+    let expanded = get(app, "/jobs?expand", &token).await;
+    assert_eq!(expanded.status, StatusCode::OK, "{}", expanded.body);
+    assert_eq!(timeless(expanded.body), timeless(json!(each)));
+    let ids_only = get(app, "/jobs?expand=false", &token).await;
+    assert_eq!(listed(&ids_only), own);
     for id in others {
         // as a job that does not exist: not even that there is one
         let one = get(app, &format!("/jobs/{id}"), &token).await;

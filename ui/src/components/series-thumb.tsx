@@ -23,13 +23,16 @@ function pump() {
   }
 }
 
-function middleImage(seriesId: string, seriesUid: string, studyUid: string) {
+/** The series' middle image; `ids`, its instances' IDs in Instance Number order, as the series
+ * object lists them. */
+function middleImage(seriesId: string, ids: string[], seriesUid: string, studyUid: string) {
   if (!images.has(seriesId)) {
     images.set(
       seriesId,
       (async () => {
-        const instances = await api<any[]>(`series/${seriesId}/instances`);
-        const middle = instances[Math.floor(instances.length / 2)];
+        // the middle instance alone is read, not every instance of a CT of a thousand slices
+        if (ids.length === 0) throw new Error(`series ${seriesId} has no instance`);
+        const middle = await api<any>(`instances/${ids[Math.floor(ids.length / 2)]}`);
         const sop = middle.MainDicomTags.SOPInstanceUID;
         // a video has frames only as a stream: it is told by its transfer syntax, which only a
         // search gives (PS3.18 10.6.3.3.3), asked of multi-frame instances alone
@@ -65,7 +68,7 @@ export function SeriesThumb({ series, studyUid, className }: { series: any; stud
         observer.disconnect();
         queue.push(async () => {
           try {
-            const image = await middleImage(series.ID, series.MainDicomTags.SeriesInstanceUID, studyUid);
+            const image = await middleImage(series.ID, series.Instances ?? [], series.MainDicomTags.SeriesInstanceUID, studyUid);
             if (image === VIDEO) return void (alive && setState("video"));
             if (!alive || !canvas.current) return;
             renderImage(canvas.current, image, image.defaultWindow, false, 256);

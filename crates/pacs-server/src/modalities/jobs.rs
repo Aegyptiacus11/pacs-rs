@@ -12,13 +12,14 @@
 //! with the remote AE's next response.
 
 use super::schema::Error;
+use std::collections::HashMap;
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
-use axum::extract::{Extension, Path, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use pacs_dimse::{AeTitle, MoveError, MoveOutcome, Progress, StatusClass};
@@ -530,32 +531,38 @@ async fn shown(
 
 /// Lists the jobs.
 ///
-/// The moves running in the background and the latest 100 that are over, oldest first. They are kept in the index: a restart takes up the ones it was running. An account limited to projects has the jobs of its projects only.
+/// The moves running in the background and the latest 100 that are over, oldest first. They are kept in the index: a restart takes up the ones it was running. An account limited to projects has the jobs of its projects only. With `?expand`, the jobs themselves, as `/jobs/{id}` gives each: one request for a whole list.
 #[utoipa::path(
     get,
     path = "/jobs",
     tag = "Jobs",
-    responses((status = 200, description = "The jobs' ids.", body = Vec<String>))
+    params(("expand" = Option<bool>, Query, description = "Answer with the jobs instead of their ids. `?expand` alone means true.")),
+    responses((status = 200, description = "The jobs' ids, or the jobs.", body = Vec<String>))
 )]
 pub(super) async fn list(
     State(remotes): State<Arc<Remotes>>,
     limited: Option<Extension<Limited>>,
     seen: Option<Extension<SeenBy>>,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Response {
+    let expand = params
+        .get("expand")
+        .is_some_and(|v| v.is_empty() || v.eq_ignore_ascii_case("true"));
     let account = (limited, seen);
     let jobs = match remotes.index.jobs().await {
         Ok(jobs) => jobs,
         Err(e) => return index_failed(e),
     };
-    let mut ids = Vec::new();
+    let mut listed = Vec::new();
     for job in &jobs {
         match shown(&remotes, &account, job).await {
-            Ok(true) => ids.push(job.id.to_string()),
+            Ok(true) if expand => listed.push(to_json(job)),
+            Ok(true) => listed.push(json!(job.id.to_string())),
             Ok(false) => {}
             Err(e) => return index_failed(e),
         }
     }
-    Json(json!(ids)).into_response()
+    Json(Value::Array(listed)).into_response()
 }
 
 /// A job: its state, progress and counts.

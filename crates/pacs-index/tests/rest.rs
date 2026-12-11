@@ -175,3 +175,76 @@ async fn the_studies_a_resource_lies_in_for_the_audit_trail() {
         assert_eq!(by(Level::Study, "nothing".into()).await, []);
     }
 }
+
+/// The lists of a study's or a patient's children, read in two queries, are what reading
+/// each child by its ID gives, in the same order.
+#[tokio::test]
+async fn child_lists_in_one_go_match_each_child_read_alone() {
+    for index in common::indexes().await {
+        // patient NEMA-81: study 81 with series 81 (3 slices) and 82 (2), study 83 with 83 (1)
+        let first = RealSeries::new(81, 3);
+        let second = RealSeries::new(82, 2).in_study(81, 2);
+        let other = RealSeries::new(83, 1).for_patient(81);
+        for s in [&second, &other, &first] {
+            record(&index, s).await;
+        }
+        let patient = public_ids::patient("NEMA-81");
+        let study_id = public_ids::study("NEMA-81", &first.study_uid());
+
+        let study = index.rest_study(&study_id).await.unwrap().unwrap();
+        let mut one_by_one = Vec::new();
+        for id in &study.series {
+            one_by_one.push(index.rest_series(id).await.unwrap().unwrap());
+        }
+        let batched = index.rest_study_series(&study_id).await.unwrap();
+        assert_eq!(batched, one_by_one);
+        assert_eq!(batched.len(), 2);
+        assert_eq!(batched[0].instances.len(), 3);
+
+        for series in &batched {
+            let mut each = Vec::new();
+            for id in &series.instances {
+                each.push(index.rest_instance(id).await.unwrap().unwrap());
+            }
+            assert_eq!(
+                index
+                    .rest_series_instances(&series.public_id)
+                    .await
+                    .unwrap(),
+                each
+            );
+            assert!(
+                index
+                    .series_public_id_exists(&series.public_id)
+                    .await
+                    .unwrap()
+            );
+        }
+
+        let p = index.rest_patient(&patient).await.unwrap().unwrap();
+        let mut studies = Vec::new();
+        for id in &p.studies {
+            studies.push(index.rest_study(id).await.unwrap().unwrap());
+        }
+        assert_eq!(index.rest_patient_studies(&patient).await.unwrap(), studies);
+        let all_series = index.rest_patient_series(&patient).await.unwrap();
+        assert_eq!(all_series.len(), 3);
+        assert_eq!(
+            all_series.iter().map(|s| s.instances.len()).sum::<usize>(),
+            6
+        );
+
+        // nothing under an ID that names nothing
+        assert!(index.rest_study_series("nope").await.unwrap().is_empty());
+        assert!(index.rest_patient_series("nope").await.unwrap().is_empty());
+        assert!(index.rest_patient_studies("nope").await.unwrap().is_empty());
+        assert!(
+            index
+                .rest_series_instances("nope")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!index.series_public_id_exists("nope").await.unwrap());
+    }
+}

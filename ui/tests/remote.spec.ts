@@ -90,9 +90,7 @@ function jobs(pacs: Pacs, running = false) {
   const move = fixture("job-move.json");
   const sent = fixture("job-send.json");
   const live = running ? { ...move, State: "Running", Progress: 40, Remaining: 3, Completed: 2 } : move;
-  pacs.on("GET", "/jobs", () => ({ json: [move.ID, sent.ID] }));
-  pacs.on("GET", `/jobs/${move.ID}`, () => ({ json: live }));
-  pacs.on("GET", `/jobs/${sent.ID}`, () => ({ json: sent }));
+  pacs.on("GET", "/jobs", (_, url) => ({ json: url.searchParams.has("expand") ? [live, sent] : [move.ID, sent.ID] }));
   return { move, sent };
 }
 
@@ -132,14 +130,11 @@ test("a job that cannot be stopped says why", async ({ page, pacs }) => {
   await expect(page.getByText("Conflict: the job is over already")).toBeVisible();
 });
 
-test("a job the server dropped meanwhile is left out of the list", async ({ page, pacs }) => {
-  const { move, sent } = jobs(pacs);
-  pacs.on("GET", `/jobs/${move.ID}`, () => ({ status: 404, json: { Message: "Not found", Details: "no such job" } }));
+test("the jobs come in one request, not one a job", async ({ page, pacs }) => {
+  jobs(pacs);
   await page.goto("#/jobs");
-  const rows = page.getByRole("table", { name: "Jobs" }).getByRole("row");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(1)).toContainText("Send");
-  expect(sent.ID).toBeTruthy();
+  await expect(page.getByRole("table", { name: "Jobs" }).getByRole("row")).toHaveCount(3);
+  expect(pacs.asked.filter((r) => r.startsWith("GET /jobs"))).toEqual(["GET /jobs?expand"]);
 });
 
 test("a jobs list that fails says why", async ({ page, pacs }) => {
