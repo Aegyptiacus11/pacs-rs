@@ -13,7 +13,7 @@ type Page = import("@playwright/test").Page;
 test.beforeEach(({ pacs }) => {
   pacs.on("GET", /^\/studies\/[\w-]+\/statistics$/, () => ({ json: { DiskSize: "0" } }));
   pacs.on("GET", /^\/studies\/[\w-]+\/series$/, () => ({ json: [] }));
-  pacs.on("GET", /^\/series\/[\w-]+\/instances$/, () => ({ json: [] }));
+  pacs.on("GET", /^\/instances\/[\w-]+$/, () => ({ status: 404, json: { Message: "Unknown resource" } }));
   // a study opened by its link is asked for before the list is in
   pacs.on("GET", /^\/studies\/[\w-]+$/, (_, url) => ({ json: fixture("studies.json").Studies.find((s: any) => url.pathname.endsWith(s.ID)) }));
 });

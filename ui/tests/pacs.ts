@@ -3,7 +3,7 @@
 // from the answers a test gives, by default the ones recorded in fixtures/ (record.mjs).
 // A request nobody answers fails the test, so a page that starts asking for something new
 // is noticed.
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
 
@@ -14,6 +14,24 @@ const FIXTURES = path.resolve(import.meta.dirname, "fixtures");
 export function fixture(name: string): any {
   return JSON.parse(readFileSync(path.join(FIXTURES, name), "utf8"));
 }
+
+/** Every instance the recordings hold, by ID: from the series' instance lists recorded in
+ * fixtures/ and in the viewer recordings, as `/instances/{id}` answers each. */
+const INSTANCES: Map<string, unknown> = (() => {
+  const found = new Map<string, unknown>();
+  const add = (list: any[]) => list.forEach((i) => found.set(i.ID, i));
+  for (const name of readdirSync(FIXTURES)) {
+    if (/^series-[\w-]+-instances\.json$/.test(name)) add(fixture(name));
+    if (name.endsWith(".har")) {
+      for (const entry of fixture(name).log.entries) {
+        if (/\/series\/[\w-]+\/instances$/.test(entry.request.url) && entry.response.status === 200) {
+          add(JSON.parse(entry.response.content.text));
+        }
+      }
+    }
+  }
+  return found;
+})();
 
 const TYPES: Record<string, string> = {
   ".html": "text/html",
@@ -49,6 +67,13 @@ export class Pacs {
     // the search for a series' instances the viewer makes for their transfer syntaxes, which
     // the recordings predate: no answer is no video
     this.on("GET", /^\/dicom-web\/studies\/[\d.]+\/series\/[\d.]+\/instances$/, () => ({ json: [] }));
+    // a series' middle instance, which its thumbnail reads; one not recorded stays unanswered
+    this.on("GET", /^\/instances\/[\w-]+$/, (_, url) => {
+      const instance = INSTANCES.get(url.pathname.split("/")[2]);
+      if (instance) return { json: instance };
+      this.unanswered.push(`GET ${url.pathname}`);
+      return { status: 599, body: "no answer in the test" };
+    });
     this.on("GET", /^\/studies\/[\w-]+\/(series|statistics)$/, (_, url) => {
       const [, , id, what] = url.pathname.split("/");
       return { json: fixture(`study-${id}-${what}.json`) };
