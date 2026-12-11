@@ -367,3 +367,97 @@ async fn labels_show_on_their_studies_filter_the_list_and_are_counted() {
         assert_eq!(facets.labels, [("teaching".to_owned(), 1)]);
     }
 }
+
+async fn record_all(index: &Index, series: &RealSeries) {
+    for (slice, bytes) in series.all_bytes().iter().enumerate() {
+        let instance = Instance::from_bytes(bytes).unwrap();
+        let key = series.instance_uid(slice as u32);
+        let new = NewInstance::new(&instance, key, bytes.len()).unwrap();
+        index.record(&new).await.unwrap();
+    }
+}
+
+/// Every study of the list as its row says, beside what its series and instances count.
+async fn rows_match_children(index: &Index) {
+    let (page, _) = index.worklist(&all()).await.unwrap();
+    for study in page {
+        let series = index.rest_study_series(&study.public_id).await.unwrap();
+        let instances: usize = series.iter().map(|s| s.instances.len()).sum();
+        let mut modalities: Vec<String> = series
+            .iter()
+            .filter_map(|s| s.main_tags["Modality"].as_str().map(str::to_owned))
+            .collect();
+        modalities.sort();
+        modalities.dedup();
+        assert_eq!(study.series, series.len() as i64, "{}", study.public_id);
+        assert_eq!(study.instances, instances as i64, "{}", study.public_id);
+        assert_eq!(study.modalities, modalities, "{}", study.public_id);
+        assert!(study.last_ms.is_some(), "{}", study.public_id);
+        let stats = index
+            .study_statistics(&study.public_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (stats.series, stats.instances),
+            (study.series, study.instances)
+        );
+    }
+}
+
+/// The counts kept on a study's row follow what arrives and what is deleted, and the list
+/// sorts on them.
+#[tokio::test]
+async fn a_study_s_counts_on_its_row_follow_its_images() {
+    for index in common::indexes().await {
+        let record = async |series: &RealSeries| record_all(&index, series).await;
+        // study 61: series 61 (4 slices) and 62 (2); study 63: series 63 (1)
+        let big = RealSeries::new(61, 4);
+        let second = RealSeries::new(62, 2).in_study(61, 4);
+        let small = RealSeries::new(63, 1);
+        record(&big).await;
+        record(&second).await;
+        record(&small).await;
+        rows_match_children(&index).await;
+        let (page, _) = index.worklist(&all()).await.unwrap();
+        let counts: Vec<(i64, i64)> = page.iter().map(|s| (s.series, s.instances)).collect();
+        assert!(
+            counts.contains(&(2, 6)) && counts.contains(&(1, 1)),
+            "{counts:?}"
+        );
+
+        // the same image again replaces it: no image more
+        record(&small).await;
+        rows_match_children(&index).await;
+
+        // sorted on the row: most images first
+        let by_images = WorklistQuery {
+            sort: WorklistSort::Instances,
+            ..all()
+        };
+        let (sorted, _) = index.worklist(&by_images).await.unwrap();
+        assert_eq!(sorted[0].instances, 6);
+
+        // an image deleted, then a whole series
+        let p = big.patient_id();
+        let one = public_ids::instance(
+            &p,
+            &big.study_uid(),
+            &big.series_uid(),
+            &big.instance_uid(0),
+        );
+        index.delete(Level::Instance, &one).await.unwrap().unwrap();
+        rows_match_children(&index).await;
+        let series = public_ids::series(&p, &big.study_uid(), &second.series_uid());
+        index.delete(Level::Series, &series).await.unwrap().unwrap();
+        rows_match_children(&index).await;
+        let (sorted, _) = index.worklist(&by_images).await.unwrap();
+        assert_eq!(
+            sorted
+                .iter()
+                .map(|s| (s.series, s.instances))
+                .collect::<Vec<_>>(),
+            [(1, 3), (1, 1)]
+        );
+    }
+}
