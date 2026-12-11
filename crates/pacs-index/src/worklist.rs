@@ -189,21 +189,6 @@ impl Index {
         )
     }
 
-    fn modalities_of_study(&self) -> &'static str {
-        match self.dialect {
-            Dialect::Sqlite => {
-                "(SELECT group_concat(modality, char(92)) FROM
-                   (SELECT DISTINCT modality FROM series se
-                     WHERE se.study_instance_uid = st.study_instance_uid
-                       AND modality IS NOT NULL ORDER BY modality))"
-            }
-            Dialect::Postgres => {
-                "(SELECT string_agg(DISTINCT modality, chr(92) ORDER BY modality) FROM series se
-                   WHERE se.study_instance_uid = st.study_instance_uid)"
-            }
-        }
-    }
-
     /// The conditions of `query` on `studies st`, its arguments added to `sql`.
     fn worklist_where(&self, query: &WorklistQuery, sql: &mut Sql) -> String {
         let mut and = vec!["st.public_id IS NOT NULL".to_owned()];
@@ -311,32 +296,25 @@ impl Index {
                 "lower({})",
                 self.main_tag("st.main_tags", "StudyDescription")
             ),
-            WorklistSort::Modality => "modalities".to_owned(),
+            WorklistSort::Modality => "st.modalities".to_owned(),
             WorklistSort::Date => format!(
                 "st.study_date {direction} NULLS LAST, {}",
                 self.main_tag("st.main_tags", "StudyTime")
             ),
-            WorklistSort::Series => "series_count".to_owned(),
-            WorklistSort::Instances => "instance_count".to_owned(),
-            WorklistSort::Received => "last_ms".to_owned(),
+            WorklistSort::Series => "st.series_count".to_owned(),
+            WorklistSort::Instances => "st.instance_count".to_owned(),
+            WorklistSort::Received => "st.last_ms".to_owned(),
         };
         let limit = sql.arg(Arg::Int(query.limit.clamp(1, 1000)));
         let offset = sql.arg(Arg::Int(query.offset.max(0)));
         sql.text = format!(
             "SELECT st.public_id, st.study_instance_uid, st.patient_public_id, st.main_tags,
-                    st.patient_main_tags,
-                    (SELECT count(*) FROM series se
-                      WHERE se.study_instance_uid = st.study_instance_uid) AS series_count,
-                    (SELECT count(*) FROM instances i JOIN series se USING (series_instance_uid)
-                      WHERE se.study_instance_uid = st.study_instance_uid) AS instance_count,
-                    (SELECT max(i.received_ms) FROM instances i JOIN series se USING (series_instance_uid)
-                      WHERE se.study_instance_uid = st.study_instance_uid) AS last_ms,
-                    {modalities} AS modalities
+                    st.patient_main_tags, st.series_count, st.instance_count, st.last_ms,
+                    st.modalities
                FROM studies st
               WHERE {filter}
               ORDER BY {key} {direction} NULLS LAST, st.public_id
-              LIMIT {limit} OFFSET {offset}",
-            modalities = self.modalities_of_study(),
+              LIMIT {limit} OFFSET {offset}"
         );
         let mut studies: Vec<WorklistStudy> = sql
             .query()
@@ -358,7 +336,8 @@ impl Index {
         let mut sql = Sql::default();
         let filter = self.worklist_where(query, &mut sql);
         let chosen = format!(
-            "WITH chosen AS (SELECT st.study_instance_uid, st.patient_public_id FROM studies st WHERE {filter})"
+            "WITH chosen AS (SELECT st.study_instance_uid, st.patient_public_id, st.series_count,
+                                    st.instance_count FROM studies st WHERE {filter})"
         );
         let args = std::mem::take(&mut sql.args);
         let mut totals = Sql {
@@ -369,9 +348,8 @@ impl Index {
             "{chosen}
              SELECT (SELECT count(*) FROM chosen) AS studies,
                     (SELECT count(DISTINCT patient_public_id) FROM chosen) AS patients,
-                    (SELECT count(*) FROM series se JOIN chosen c ON c.study_instance_uid = se.study_instance_uid) AS series,
-                    (SELECT count(*) FROM instances i JOIN series se USING (series_instance_uid)
-                       JOIN chosen c ON c.study_instance_uid = se.study_instance_uid) AS instances"
+                    (SELECT CAST(coalesce(sum(series_count), 0) AS BIGINT) FROM chosen) AS series,
+                    (SELECT CAST(coalesce(sum(instance_count), 0) AS BIGINT) FROM chosen) AS instances"
         );
         let row = totals.query().fetch_one(&self.pool).await?;
         let mut by = Sql::default();
@@ -565,8 +543,7 @@ impl Index {
                     count(*) AS studies,
                     min(nullif(st.study_date, '')) AS first_study,
                     max(nullif(st.study_date, '')) AS last_study,
-                    (SELECT count(*) FROM instances i JOIN series se USING (series_instance_uid)
-                       JOIN studies s2 ON s2.study_instance_uid = se.study_instance_uid
+                    (SELECT CAST(coalesce(sum(s2.instance_count), 0) AS BIGINT) FROM studies s2
                       WHERE s2.patient_public_id = st.patient_public_id{also}) AS instances,
                     {modalities} AS modalities
                FROM studies st
