@@ -209,14 +209,15 @@ pub(crate) async fn patient_studies(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, RestError> {
     let index = state.archive.index();
-    let patient = index.rest_patient(&id).await?.ok_or(RestError::NotFound)?;
-    let mut studies = Vec::new();
-    for id in patient.studies {
-        if let Some(s) = index.rest_study(&id).await? {
-            studies.push(study_json(s));
-        }
+    let studies = index.rest_patient_studies(&id).await?;
+    if studies.is_empty() {
+        return Err(RestError::NotFound);
     }
-    labelled(state.archive.index(), Value::Array(studies)).await
+    labelled(
+        state.archive.index(),
+        Value::Array(studies.into_iter().map(study_json).collect()),
+    )
+    .await
 }
 
 /// A patient's series, of every study.
@@ -238,13 +239,12 @@ pub(crate) async fn patient_series(
     if index.rest_patient(&id).await?.is_none() {
         return Err(RestError::NotFound);
     }
-    let mut series = Vec::new();
-    for id in index.patient_series_ids(&id).await? {
-        if let Some(s) = index.rest_series(&id).await? {
-            series.push(series_json(s));
-        }
-    }
-    labelled(state.archive.index(), Value::Array(series)).await
+    let series = index.rest_patient_series(&id).await?;
+    labelled(
+        state.archive.index(),
+        Value::Array(series.into_iter().map(series_json).collect()),
+    )
+    .await
 }
 
 /// A patient's instances, of every study.
@@ -372,14 +372,15 @@ pub(crate) async fn study_series(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, RestError> {
     let index = state.archive.index();
-    let study = index.rest_study(&id).await?.ok_or(RestError::NotFound)?;
-    let mut series = Vec::new();
-    for id in study.series {
-        if let Some(s) = index.rest_series(&id).await? {
-            series.push(series_json(s));
-        }
+    if index.study_statistics(&id).await?.is_none() {
+        return Err(RestError::NotFound);
     }
-    labelled(state.archive.index(), Value::Array(series)).await
+    let series = index.rest_study_series(&id).await?;
+    labelled(
+        state.archive.index(),
+        Value::Array(series.into_iter().map(series_json).collect()),
+    )
+    .await
 }
 
 /// A study's instances, of every series.
@@ -491,14 +492,16 @@ pub(crate) async fn series_instances(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, RestError> {
     let index = state.archive.index();
-    let series = index.rest_series(&id).await?.ok_or(RestError::NotFound)?;
-    let mut instances = Vec::new();
-    for id in series.instances {
-        if let Some(i) = index.rest_instance(&id).await? {
-            instances.push(instance_json(i));
-        }
+    if index.series_public_id_exists(&id).await? {
+        let instances = index.rest_series_instances(&id).await?;
+        labelled(
+            state.archive.index(),
+            Value::Array(instances.into_iter().map(instance_json).collect()),
+        )
+        .await
+    } else {
+        Err(RestError::NotFound)
     }
-    labelled(state.archive.index(), Value::Array(instances)).await
 }
 
 /// An instance.

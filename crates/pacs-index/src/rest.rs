@@ -1,5 +1,7 @@
 //! Lookups by public ID, for the REST API.
 
+use std::collections::HashMap;
+
 use serde_json::Value;
 use sqlx::Row;
 use sqlx::any::AnyRow;
@@ -142,6 +144,42 @@ macro_rules! instance_query {
     };
 }
 
+/// Series under the studies where `$key = $1`, with their latest arrival, by study date,
+/// study, then series number.
+macro_rules! series_query {
+    ($key:literal) => {
+        concat!(
+            "SELECT se.public_id, se.series_instance_uid, se.study_instance_uid,
+                    se.main_tags, st.public_id AS parent_study, ",
+            last_arrival!("FROM instances i WHERE i.series_instance_uid = se.series_instance_uid"),
+            " FROM series se JOIN studies st USING (study_instance_uid)
+              WHERE ",
+            $key,
+            " = $1 AND se.public_id IS NOT NULL AND",
+            seen!("st", "2"),
+            "ORDER BY st.study_date NULLS LAST, st.study_instance_uid,
+                      se.series_number IS NULL, se.series_number, se.series_instance_uid"
+        )
+    };
+}
+
+/// The public IDs of the instances under the studies where `$key = $1`, each with its
+/// series UID, by instance number: a series' list in one query for all of them.
+macro_rules! instance_ids_query {
+    ($key:literal) => {
+        concat!(
+            "SELECT i.series_instance_uid, i.public_id FROM instances i
+               JOIN series se USING (series_instance_uid)
+               JOIN studies st ON st.study_instance_uid = se.study_instance_uid
+              WHERE ",
+            $key,
+            " = $1 AND",
+            seen!("st", "2"),
+            "ORDER BY i.instance_number IS NULL, i.instance_number, i.sop_instance_uid"
+        )
+    };
+}
+
 /// Totals under the studies where `$key = $1`.
 macro_rules! statistics_query {
     ($key:literal) => {
@@ -243,21 +281,6 @@ impl Index {
             last_update,
             is_stable,
         }))
-    }
-
-    /// Public IDs of a patient's series, by study date then series number.
-    pub async fn patient_series_ids(&self, patient_public_id: &str) -> Result<Vec<String>, Error> {
-        Ok(sqlx::query_scalar(concat!(
-            "SELECT se.public_id FROM series se JOIN studies st USING (study_instance_uid)
-              WHERE st.patient_public_id = $1 AND se.public_id IS NOT NULL AND",
-            seen!("st", "2"),
-            "ORDER BY st.study_date NULLS LAST, st.study_instance_uid,
-                       se.series_number IS NULL, se.series_number, se.series_instance_uid"
-        ))
-        .bind(patient_public_id)
-        .bind(self.account())
-        .fetch_all(&self.pool)
-        .await?)
     }
 
     /// A patient's instances, by study date, series number then instance number.
@@ -406,6 +429,166 @@ impl Index {
             .await?
             .map(instance)
             .transpose()
+    }
+
+    /// Whether a series the account sees has this public ID.
+    pub async fn series_public_id_exists(&self, public_id: &str) -> Result<bool, Error> {
+        Ok(sqlx::query_scalar::<_, i64>(concat!(
+            "SELECT count(*) FROM series se JOIN studies st USING (study_instance_uid)
+              WHERE se.public_id = $1 AND",
+            seen!("st", "2")
+        ))
+        .bind(public_id)
+        .bind(self.account())
+        .fetch_one(&self.pool)
+        .await?
+            > 0)
+    }
+
+    /// A series' instances, by instance number, in one query.
+    pub async fn rest_series_instances(
+        &self,
+        series_public_id: &str,
+    ) -> Result<Vec<RestInstance>, Error> {
+        sqlx::query(instance_query!(
+            "WHERE se.public_id = $1",
+            "ORDER BY i.instance_number IS NULL, i.instance_number, i.sop_instance_uid"
+        ))
+        .bind(series_public_id)
+        .bind(self.account())
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(instance)
+        .collect()
+    }
+
+    /// A study's series, by series number: two queries whatever their number.
+    pub async fn rest_study_series(&self, study_public_id: &str) -> Result<Vec<RestSeries>, Error> {
+        self.series_under(
+            series_query!("st.public_id"),
+            instance_ids_query!("st.public_id"),
+            study_public_id,
+        )
+        .await
+    }
+
+    /// A patient's series, by study date then series number: two queries whatever their
+    /// number.
+    pub async fn rest_patient_series(
+        &self,
+        patient_public_id: &str,
+    ) -> Result<Vec<RestSeries>, Error> {
+        self.series_under(
+            series_query!("st.patient_public_id"),
+            instance_ids_query!("st.patient_public_id"),
+            patient_public_id,
+        )
+        .await
+    }
+
+    async fn series_under(
+        &self,
+        series_sql: &'static str,
+        ids_sql: &'static str,
+        id: &str,
+    ) -> Result<Vec<RestSeries>, Error> {
+        let rows = sqlx::query(series_sql)
+            .bind(id)
+            .bind(self.account())
+            .fetch_all(&self.pool)
+            .await?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut instances: HashMap<String, Vec<String>> = HashMap::new();
+        for row in sqlx::query(ids_sql)
+            .bind(id)
+            .bind(self.account())
+            .fetch_all(&self.pool)
+            .await?
+        {
+            instances
+                .entry(row.try_get("series_instance_uid")?)
+                .or_default()
+                .push(row.try_get("public_id")?);
+        }
+        rows.into_iter()
+            .map(|row| {
+                let series_instance_uid: String = row.try_get("series_instance_uid")?;
+                let (last_update, is_stable) = freshness(row.try_get("last_ms")?);
+                Ok(RestSeries {
+                    public_id: row.try_get("public_id")?,
+                    instances: instances.remove(&series_instance_uid).unwrap_or_default(),
+                    series_instance_uid,
+                    study_instance_uid: row.try_get("study_instance_uid")?,
+                    parent_study: row.try_get("parent_study")?,
+                    main_tags: parse(row.try_get("main_tags")?)?,
+                    last_update,
+                    is_stable,
+                })
+            })
+            .collect()
+    }
+
+    /// A patient's studies, by study date: two queries whatever their number.
+    pub async fn rest_patient_studies(
+        &self,
+        patient_public_id: &str,
+    ) -> Result<Vec<RestStudy>, Error> {
+        let rows = sqlx::query(concat!(
+            "SELECT st.public_id, st.study_instance_uid, st.patient_public_id, st.main_tags,
+                        st.patient_main_tags, ",
+            last_arrival!(
+                "FROM instances i JOIN series se USING (series_instance_uid)
+                      WHERE se.study_instance_uid = st.study_instance_uid"
+            ),
+            " FROM studies st
+              WHERE st.patient_public_id = $1 AND st.public_id IS NOT NULL AND",
+            seen!("st", "2"),
+            "ORDER BY st.study_date NULLS LAST, st.study_instance_uid"
+        ))
+        .bind(patient_public_id)
+        .bind(self.account())
+        .fetch_all(&self.pool)
+        .await?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut series: HashMap<String, Vec<String>> = HashMap::new();
+        for row in sqlx::query(concat!(
+            "SELECT se.study_instance_uid, se.public_id FROM series se
+               JOIN studies st USING (study_instance_uid)
+              WHERE st.patient_public_id = $1 AND",
+            seen!("st", "2"),
+            "ORDER BY se.series_number IS NULL, se.series_number, se.series_instance_uid"
+        ))
+        .bind(patient_public_id)
+        .bind(self.account())
+        .fetch_all(&self.pool)
+        .await?
+        {
+            series
+                .entry(row.try_get("study_instance_uid")?)
+                .or_default()
+                .push(row.try_get("public_id")?);
+        }
+        rows.into_iter()
+            .map(|row| {
+                let study_instance_uid: String = row.try_get("study_instance_uid")?;
+                let (last_update, is_stable) = freshness(row.try_get("last_ms")?);
+                Ok(RestStudy {
+                    public_id: row.try_get("public_id")?,
+                    series: series.remove(&study_instance_uid).unwrap_or_default(),
+                    study_instance_uid,
+                    patient_public_id: row.try_get("patient_public_id")?,
+                    main_tags: parse(row.try_get("main_tags")?)?,
+                    patient_main_tags: parse(row.try_get("patient_main_tags")?)?,
+                    last_update,
+                    is_stable,
+                })
+            })
+            .collect()
     }
 
     /// A study's instances, by series number then instance number.
