@@ -210,24 +210,11 @@ export type Job = {
   Restarts: number;
 };
 
-/** Every job, newest first; asked again every two seconds while one runs. */
+/** Every job, newest first, in one request; asked again every two seconds while one runs. */
 export function useJobs() {
   return useQuery({
     queryKey: ["jobs"],
-    queryFn: async () => {
-      const ids = await api<string[]>("jobs");
-      // a job the server dropped (it keeps the last finished ones) between the two calls is
-      // left out; any other failure fails the list
-      const jobs = await Promise.all(
-        ids.map((id) =>
-          api<Job>(`jobs/${encodeURIComponent(id)}`).catch((e) => {
-            if (e instanceof HttpError && e.status === 404) return null;
-            throw e;
-          }),
-        ),
-      );
-      return jobs.filter((j): j is Job => j !== null).reverse();
-    },
+    queryFn: async () => (await api<Job[]>("jobs?expand")).reverse(),
     refetchInterval: (query) => (query.state.data?.some((j) => j.State === "Running") ? 2_000 : 15_000),
   });
 }
