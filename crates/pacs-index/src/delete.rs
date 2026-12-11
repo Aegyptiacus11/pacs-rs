@@ -284,7 +284,12 @@ impl Index {
                 )
             }
         };
+        let study = parents.study_instance_uid.clone();
         let remaining_ancestor = prune(conn, parents).await?;
+        // what the study left holds, on its row
+        if let Some(study) = study {
+            crate::refresh_study(conn, &study).await?;
+        }
         crate::labels::drop_orphans(conn).await?;
         crate::metadata::drop_orphans(conn).await?;
         let entry = match &trash {

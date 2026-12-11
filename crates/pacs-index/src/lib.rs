@@ -294,16 +294,13 @@ pub struct Index {
     account: Option<Arc<str>>,
 }
 
-/// The study search, with `$modalities` the dialect's way to list a study's modalities
-/// separated by `\\`.
+/// The study search, its counts and `$modalities` (separated by `\\`) read from the study's
+/// row.
 macro_rules! studies_query {
     ($modalities:literal) => {
         concat!(
             "SELECT st.study_instance_uid, st.public_id, st.attributes,
-                    (SELECT count(*) FROM series se
-                      WHERE se.study_instance_uid = st.study_instance_uid) AS series_count,
-                    (SELECT count(*) FROM instances i JOIN series se USING (series_instance_uid)
-                      WHERE se.study_instance_uid = st.study_instance_uid) AS instance_count, ",
+                    st.series_count, st.instance_count, ",
             $modalities,
             " AS modalities
                FROM studies st
@@ -540,18 +537,7 @@ impl Index {
     }
 
     pub async fn studies(&self, filter: &StudyFilter) -> Result<Vec<Study>, Error> {
-        let sql = match self.dialect {
-            Dialect::Sqlite => studies_query!(
-                "(SELECT group_concat(modality, char(92)) FROM
-                   (SELECT DISTINCT modality FROM series se
-                     WHERE se.study_instance_uid = st.study_instance_uid
-                       AND modality IS NOT NULL ORDER BY modality))"
-            ),
-            Dialect::Postgres => studies_query!(
-                "(SELECT string_agg(DISTINCT modality, chr(92) ORDER BY modality) FROM series se
-                   WHERE se.study_instance_uid = st.study_instance_uid)"
-            ),
-        };
+        let sql = studies_query!("st.modalities");
         let rows = sqlx::query(sql)
             .bind(&filter.study_instance_uid)
             .bind(&filter.patient_id)
@@ -756,6 +742,54 @@ fn parse(text: String) -> Result<Value, Error> {
     Ok(serde_json::from_str(&text)?)
 }
 
+/// The study's series count and modalities on its row, from its series: a few rows read
+/// through `series_by_study`, whatever the number of its images.
+pub(crate) async fn refresh_study_series(
+    conn: &mut sqlx::AnyConnection,
+    study_instance_uid: &str,
+) -> Result<(), Error> {
+    let modalities: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT modality FROM series
+          WHERE study_instance_uid = $1 AND modality IS NOT NULL ORDER BY modality",
+    )
+    .bind(study_instance_uid)
+    .fetch_all(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE studies SET
+            series_count = (SELECT count(*) FROM series WHERE study_instance_uid = $1),
+            modalities = $2
+          WHERE study_instance_uid = $1",
+    )
+    .bind(study_instance_uid)
+    .bind((!modalities.is_empty()).then(|| modalities.join("\\")))
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Every count of the study's row counted again from its series and instances, after some
+/// of them were deleted.
+pub(crate) async fn refresh_study(
+    conn: &mut sqlx::AnyConnection,
+    study_instance_uid: &str,
+) -> Result<(), Error> {
+    sqlx::query(
+        "UPDATE studies SET
+            instance_count = (SELECT count(*) FROM instances i
+                                JOIN series se USING (series_instance_uid)
+                               WHERE se.study_instance_uid = $1),
+            last_ms = (SELECT max(i.received_ms) FROM instances i
+                         JOIN series se USING (series_instance_uid)
+                        WHERE se.study_instance_uid = $1)
+          WHERE study_instance_uid = $1",
+    )
+    .bind(study_instance_uid)
+    .execute(&mut *conn)
+    .await?;
+    refresh_study_series(conn, study_instance_uid).await
+}
+
 /// [`Index::record`] within a transaction that holds the write lock.
 pub(crate) async fn record_in(
     conn: &mut sqlx::AnyConnection,
@@ -866,6 +900,7 @@ pub(crate) async fn record_in(
     .execute(&mut *conn)
     .await?;
 
+    let received_ms = now_ms();
     sqlx::query(
         "INSERT INTO instances (sop_instance_uid, series_instance_uid, sop_class_uid,
                                 instance_number, transfer_syntax_uid, object_key, size_bytes,
@@ -893,12 +928,24 @@ pub(crate) async fn record_in(
     .bind(new.metadata.to_string())
     .bind(&new.instance_public_id)
     .bind(new.instance_main_tags.to_string())
-    .bind(now_ms())
+    .bind(received_ms)
     .bind(&new.sha256)
     // a file hashed as it is stored is checked then; one without a hash never was
     .bind(new.sha256.as_ref().map(|_| now_ms()))
     .execute(&mut *conn)
     .await?;
+    // the study's counts on its row: one image more unless this one replaced itself, and
+    // received now, the latest of its images
+    sqlx::query(
+        "UPDATE studies SET instance_count = instance_count + $2, last_ms = $3
+          WHERE study_instance_uid = $1",
+    )
+    .bind(&new.study_instance_uid)
+    .bind(i64::from(existing.is_none()))
+    .bind(received_ms)
+    .execute(&mut *conn)
+    .await?;
+    refresh_study_series(conn, &new.study_instance_uid).await?;
     if new.forward {
         sqlx::query(
             "INSERT INTO forward_due (study_instance_uid, touched_ms) VALUES ($1, $2)
