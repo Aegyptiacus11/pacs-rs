@@ -135,7 +135,11 @@ test("an RTSTRUCT draws its contour on its slice, and as a line across it in MPR
   // the axial view's slice has its contour; a click inside it brings the other planes there
   const axial = page.locator(".cell[data-plane=axial] .cell-contours polygon");
   await expect(axial).toHaveCount(1);
-  const box = (await axial.boundingBox())!;
+  // the contours are drawn again as the views settle: a polygon read between two drawings has
+  // no box, so wait for one that has
+  let box: { x: number; y: number; width: number; height: number } | null = null;
+  await expect.poll(async () => (box = await axial.boundingBox().catch(() => null)) !== null).toBe(true);
+  box = box!;
   for (const plane of ["sagittal", "coronal"]) await expect(page.locator(`.cell[data-plane=${plane}] .cell-contours polyline`)).toHaveCount(0);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   for (const plane of ["sagittal", "coronal"]) await expect.poll(() => page.locator(`.cell[data-plane=${plane}] .cell-contours polyline`).count()).toBeGreaterThan(0);
