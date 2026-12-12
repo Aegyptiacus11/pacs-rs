@@ -103,15 +103,21 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   DICOM archives and workstations, each with its AE title, address, whether studies may be
   sent to it, and Test (a C-ECHO); adding one, changing and removing those added there, which
   the server uses at once with no restart. Those of `PACS_DIMSE_REMOTES` are shown with a lock
-  and changed in the settings ([DIMSE](dimse.md)). The Remote page leads there. *Your account*:
+  and changed in the settings ([DIMSE](dimse.md)). The Remote page leads there. *Window
+  presets*: one's own (a name, a width and a level), added, changed, put in order and removed,
+  which only their owner sees; and the server's defaults, which everyone sees first and who
+  manages users keeps (anyone, without a login, when they are the only list). A new server's
+  defaults are soft tissue, liver, lung, bone and brain. *Your account*:
   the login, the role, changing the password, signing out. *About this server*: its version
-  and the addresses a viewer or a script connects to. Without a login only the last two are
-  there.
+  and the addresses a viewer or a script connects to. Without a login only the window presets,
+  the remote archives and the last of these are there.
 - **Light or dark**: one button on the rail, remembered in the browser; the system setting until it is used. The viewer is always dark.
 - **Upload**: a dialog with a drop zone, or files and folders dropped anywhere; each file goes
   to `POST /instances` and is counted as new, already stored or skipped.
 - **Viewer**: full screen and dark, laid out like a reading workstation. A toolbar of labelled
-  tools: window/level with presets and invert, scroll (a drag through the images; the wheel always does), pan, zoom, a magnifying glass (held over a spot, 1.5 to 8 times with the wheel), measurements
+  tools: window/level with presets (the image's own window, then the server's defaults, then
+  one's own; keys 1 to 9 for the first nine; *Save current window* keeps the window shown as
+  one's own, or as a default without a login) and invert, scroll (a drag through the images; the wheel always does), pan, zoom, a magnifying glass (held over a spot, 1.5 to 8 times with the wheel), measurements
   in one button that takes up the last one chosen, its menu holding them all (length, angle,
   Cobb angle, bidirectional, elliptical and rectangle ROI, pixel value, an arrow with a label
   asked as it is drawn, each with its key) and
@@ -199,6 +205,14 @@ The shared protocols are at `/ui/api/protocols`: `GET` lists them (most recently
 `PUT /ui/api/protocols/{id}` keeps one (a JSON object whose `id` is the path's, at most 64 KiB;
 at most 1000 protocols), `DELETE` removes one. They are the interface's own documents, stored as
 received in the index's `ui_protocols` table.
+
+The window presets are at `/ui/api/window-presets`: `GET` gives `{"defaults": [...], "mine":
+[...]}`, each `{"id", "label", "width", "center"}`. Under `/defaults` and `/mine`, `POST` adds
+one (`{"label", "width", "center"}`: a name of 1 to 64 characters, once in its list whatever
+its case; a width of 1 or more), `PUT /{id}` changes one, `DELETE /{id}` removes one and
+`PUT /order` (`{"ids": [...]}`, each of the list once) puts the list in order; at most 50 a
+list. Anyone signed in keeps their own; the defaults need the `users` permission. They are
+kept in the index's `ui_window_presets` table.
 
 The study list is at `/ui/api/studies`: `q` (words, each found in the patient's name or ID,
 the accession number, the description, the referring physician or the date), `from` and `to`
