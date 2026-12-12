@@ -41,6 +41,7 @@ mod scope;
 mod server_page;
 pub mod trash;
 mod ui;
+mod window_presets;
 mod worklist;
 
 #[derive(Debug, Clone, Parser)]
@@ -1236,7 +1237,8 @@ pub fn without_password(url: &str) -> String {
 /// The whole HTTP application: `/healthz`, the REST API at `/` (with the remote AEs at
 /// `/modalities`), DICOMweb under
 /// `dicomweb_path` and, unless turned off, the web interface at `/ui/` with its shared
-/// hanging protocols at `/ui/api/protocols`, the viewer's measurements at
+/// hanging protocols at `/ui/api/protocols`, its window presets at `/ui/api/window-presets`,
+/// the viewer's measurements at
 /// `/ui/api/annotations` and the paged study list at `/ui/api/studies`.
 ///
 /// Without a login: with `PACS_AUTH` on, use [`app_with_login`], and this refuses.
@@ -1347,6 +1349,7 @@ pub fn app_with_audit(
             ))
             .merge(server_page::router(page_archive, quarantine))
             .merge(protocols::router(index.clone()))
+            .merge(window_presets::router(index.clone()))
             .merge(annotations::router(index.clone()))
             .merge(worklist::router(index));
     }

@@ -117,3 +117,43 @@ test("a browser whose WebGL image never reaches the page is noticed, and read ba
   await page.goto(VIEW);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("pacs-rs-rendering-mode")), { timeout: 15_000 }).toBe("readback");
 });
+
+test("the window menu offers the image's own, the server's defaults and one's own, and saves the window shown", async ({ page, pacs }) => {
+  pacs.on("GET", "/ui/api/window-presets", () => ({
+    json: {
+      defaults: [
+        { id: "d1", label: "Soft tissue", width: 400, center: 40 },
+        { id: "d2", label: "Liver", width: 160, center: 60 },
+      ],
+      mine: [{ id: "m1", label: "Portal", width: 350, center: 90 }],
+    },
+  }));
+  let body: any = null;
+  // without a login the server's list is the one saved to
+  pacs.on("POST", "/ui/api/window-presets/defaults", (route) => {
+    body = route.request().postDataJSON();
+    return { status: 201, json: { id: "d3", ...body } };
+  });
+  await page.goto(VIEW);
+  const corner = page.locator(".ov-bl").first();
+  await expect(corner).toContainText("W 1860  L 1070", FIRST_IMAGE);
+  // 4: the image's own, then the two defaults, then one's own
+  await page.keyboard.press("4");
+  await expect(corner).toContainText("W 350  L 90");
+  await page.keyboard.press("3");
+  await expect(corner).toContainText("W 160  L 60");
+
+  await page.getByRole("button", { name: "Window presets" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toContainText("Server defaults");
+  await expect(menu).toContainText("Mine");
+  await expect(menu.getByRole("menuitem", { name: /Portal/ })).toContainText("350/90");
+  await menu.getByRole("menuitem", { name: "Save current window…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Width 160, level 60");
+  await dialog.getByLabel("Preset name").fill("My liver");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  expect(body).toEqual({ label: "My liver", width: 160, center: 60 });
+});
+

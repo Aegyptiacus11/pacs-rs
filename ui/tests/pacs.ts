@@ -62,6 +62,19 @@ export class Pacs {
     this.on("GET", "/ui/api/studies/facets", () => ({ json: fixture("studies-facets.json") }));
     this.on("GET", "/ui/api/patients", () => ({ json: fixture("patients.json") }));
     this.on("GET", "/ui/api/server", () => ({ json: fixture("server.json") }));
+    // the window presets a new server starts with (crates/pacs-index/migrations), none of one's own
+    this.on("GET", "/ui/api/window-presets", () => ({
+      json: {
+        defaults: [
+          { id: "default-soft-tissue", label: "Soft tissue", width: 400, center: 40 },
+          { id: "default-liver", label: "Liver", width: 160, center: 60 },
+          { id: "default-lung", label: "Lung", width: 1500, center: -600 },
+          { id: "default-bone", label: "Bone", width: 1800, center: 400 },
+          { id: "default-brain", label: "Brain", width: 80, center: 40 },
+        ],
+        mine: [],
+      },
+    }));
     // the remote archives, which a study's Send to asks for when its menu opens
     this.on("GET", "/modalities", () => ({ json: fixture("remote-modalities.json") }));
     // the search for a series' instances the viewer makes for their transfer syntaxes, which

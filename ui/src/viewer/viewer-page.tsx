@@ -49,6 +49,8 @@ import {
   Shapes,
   Star,
   MoveUpRight,
+  Plus,
+  Settings2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -74,9 +76,11 @@ import { DownloadLink } from "@/components/download-link";
 import { Button } from "@/components/ui/button";
 import { tagRows } from "@/lib/dicom-tags";
 import { href } from "@/lib/route";
+import { authOn, useSession } from "@/lib/session";
+import { addPreset, presetMenu, useRefreshPresets, useWindowPresets } from "@/lib/window-presets";
 import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { initCornerstone, LAYOUTS, PRESETS, renderingMode, setRenderingMode, Viewer, type ToolName, type ViewerState } from "@/viewer/controller";
+import { initCornerstone, LAYOUTS, renderingMode, setRenderingMode, Viewer, type ToolName, type ViewerState } from "@/viewer/controller";
 import { isSegmentation, StudyBrowser, type Registry } from "@/viewer/study-browser";
 import { SegmentsPanel } from "@/viewer/segments-panel";
 import { KeyImagesPanel } from "@/viewer/key-images-panel";
@@ -115,7 +119,7 @@ const SHORTCUTS: [string, string][] = [
   ["H, V", "Flip horizontal, vertical"],
   ["I", "Invert"],
   ["0", "Reset the view"],
-  ["1 – 6", "Window presets"],
+  ["1 – 9", "Window presets: the image's own, then the first eight"],
   ["N", "New view"],
   ["X", "3 planes (axial, sagittal, coronal) on or off"],
   ["S", "Sync: scroll the viewports together"],
@@ -336,6 +340,36 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
   }, []);
   const toggleFullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 
+  // the window presets the server keeps: its defaults, then one's own
+  const presetLists = useWindowPresets();
+  const presets = useMemo(() => presetMenu(presetLists.data), [presetLists.data]);
+  const presetCount = useRef(presets.length);
+  presetCount.current = presets.length;
+  useEffect(() => {
+    if (state) viewer.current?.setPresets(presets);
+  }, [presets, !!state]);
+  const { user } = useSession();
+  // one's own needs a login to own it; without one, the server's are anyone's
+  const saveScope = authOn ? (user ? "mine" : null) : "defaults";
+  const refreshPresets = useRefreshPresets();
+  const [naming, setNaming] = useState<{ width: number; center: number; label: string } | null>(null);
+  const [savingPreset, setSavingPreset] = useState(false);
+  async function savePreset() {
+    if (!naming || !saveScope || !naming.label.trim()) return;
+    setSavingPreset(true);
+    try {
+      await addPreset(saveScope, { label: naming.label.trim(), width: naming.width, center: naming.center });
+      toast.success(`Saved preset "${naming.label.trim()}"`);
+      setNaming(null);
+      await refreshPresets();
+    } catch (e) {
+      // the server's reason (a name taken, a full list), shown; the dialog stays open
+      toast.error("The preset was not saved", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSavingPreset(false);
+    }
+  }
+
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       const v = viewer.current;
@@ -356,7 +390,7 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
       else if (e.key === "Delete" && e.shiftKey) clearMeasurements();
       else if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
       else if (tool[e.key]) v.useTool(tool[e.key]);
-      else if (e.key >= "1" && e.key <= String(PRESETS.length)) v.setPreset(Number(e.key) - 1);
+      else if (e.key >= "1" && e.key <= "9" && Number(e.key) <= presetCount.current) v.setPreset(Number(e.key) - 1);
       else if (e.key === "i") v.toggleInvert();
       else if (e.key === "r") v.rotate(90);
       else if (e.key === "R") v.rotate(-90);
@@ -453,14 +487,33 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
           <>
             <ToolMenu label="Window" menuLabel="Window presets" Icon={Contrast} shortcut="W" active={s.tool === "windowLevel"} onClick={() => v.useTool("windowLevel")}>
               <DropdownMenuLabel>Window presets</DropdownMenuLabel>
-              {PRESETS.map((p, i) => (
-                <DropdownMenuItem key={p.name} onSelect={() => v.setPreset(i)}>
-                  <Check className={cn(s.preset !== i && "opacity-0")} />
-                  {p.name}
-                  {p.window && <span className="ml-auto text-xs text-muted-foreground tabular">{p.window.width}/{p.window.center}</span>}
-                  <DropdownMenuShortcut className="ml-2">{i + 1}</DropdownMenuShortcut>
-                </DropdownMenuItem>
+              {presets.map((p, i) => (
+                <PresetItem key={`${p.group}:${p.name}`} heading={p.group !== presets[i - 1]?.group ? p.group : null}>
+                  <DropdownMenuItem onSelect={() => v.setPreset(i)}>
+                    <Check className={cn(s.preset !== i && "opacity-0")} />
+                    {p.name}
+                    {p.window && <span className="ml-auto text-xs text-muted-foreground tabular">{p.window.width}/{p.window.center}</span>}
+                    {i < 9 && <DropdownMenuShortcut className="ml-2">{i + 1}</DropdownMenuShortcut>}
+                  </DropdownMenuItem>
+                </PresetItem>
               ))}
+              <DropdownMenuSeparator />
+              {saveScope && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    const w = v.currentWindow();
+                    if (w) setNaming({ ...w, label: "" });
+                    else toast("This image has no window to save");
+                  }}
+                >
+                  <Plus /> Save current window…
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem asChild>
+                <a href={href.settings("presets")} target="_blank" rel="noopener">
+                  <Settings2 /> Manage presets…
+                </a>
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => v.toggleInvert()}>
                 <SunMoon /> Invert <Check className={cn("ml-auto", !s.invert && "opacity-0")} />
@@ -766,6 +819,40 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
         </SheetContent>
       </Sheet>
 
+      <Dialog open={naming !== null} onOpenChange={(open) => !open && setNaming(null)}>
+        <DialogContent className="max-w-sm">
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void savePreset();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Save the window as a preset</DialogTitle>
+              <DialogDescription>
+                Width {naming?.width}, level {naming?.center}. {saveScope === "mine" ? "Only you see it." : "Everyone using this server sees it."}
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              autoFocus
+              aria-label="Preset name"
+              placeholder="Name"
+              maxLength={64}
+              value={naming?.label ?? ""}
+              onChange={(e) => setNaming((n) => (n ? { ...n, label: e.target.value } : n))}
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setNaming(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingPreset || !naming?.label.trim()}>
+                Save
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -816,5 +903,15 @@ function ArrowLabel({ asking, onDone }: { asking: { text: string } | null; onDon
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A preset's item in the window menu, under its list's heading when it starts one. */
+function PresetItem({ heading, children }: { heading: "defaults" | "mine" | null; children: ReactNode }) {
+  return (
+    <>
+      {heading && <DropdownMenuLabel className="pt-2 text-xs font-normal text-muted-foreground">{heading === "mine" ? "Mine" : "Server defaults"}</DropdownMenuLabel>}
+      {children}
+    </>
   );
 }
