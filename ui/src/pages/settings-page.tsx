@@ -1,10 +1,10 @@
 // The settings, from the foot of the rail: the users for an administrator, the roles and what
-// each one permits, the tools that connect without a person, one's own account when the server asks for a login, and what this server is. A section the user may not see
+// each one permits, the tools that connect without a person, the viewer's window presets, one's own account when the server asks for a login, and what this server is. A section the user may not see
 // is not listed, and asking for it by address shows the first one they may.
 
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleUser, Copy, Info, KeyRound, LogOut, Network, ShieldCheck, Users, Waypoints } from "lucide-react";
+import { CircleUser, Contrast, Copy, Info, KeyRound, LogOut, Network, ShieldCheck, Users, Waypoints } from "lucide-react";
 import { toast } from "sonner";
 import { PasswordDialog } from "@/components/user-menu";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import { RolesSection } from "@/pages/roles-section";
 import { ToolsSection } from "@/pages/tools-section";
 import { RemoteArchivesSection } from "@/pages/remote-archives-section";
 import { UsersSection } from "@/pages/users-page";
+import { WindowPresetsSection } from "@/pages/window-presets-section";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -125,6 +126,8 @@ export function SettingsPage({ section }: { section: SettingsSection | null }) {
     { id: "tools" as const, label: "Tools", Icon: Waypoints, shown: authOn && may("admin", user) },
     // without a login anyone does everything; with one, an administrator
     { id: "remotes" as const, label: "Remote archives", Icon: Network, shown: !authOn || may("admin", user) },
+    // one's own presets with a login, the server's for everyone
+    { id: "presets" as const, label: "Window presets", Icon: Contrast, shown: !authOn || !!user },
     { id: "account" as const, label: "Your account", Icon: CircleUser, shown: authOn && !!user },
     { id: "about" as const, label: "About this server", Icon: Info, shown: true },
   ].filter((s) => s.shown);
@@ -161,6 +164,8 @@ export function SettingsPage({ section }: { section: SettingsSection | null }) {
             <ToolsSection />
           ) : current.id === "remotes" ? (
             <RemoteArchivesSection />
+          ) : current.id === "presets" ? (
+            <WindowPresetsSection />
           ) : current.id === "account" ? (
             <AccountSection />
           ) : (
