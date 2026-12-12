@@ -2120,9 +2120,12 @@ export class Viewer {
    * shown in a preset that is no longer at its place keeps its window, as one of none. */
   setPresets(list: Preset[]) {
     const before = this.presets;
-    this.presets = list[0] === IMAGE_WINDOW ? list : [IMAGE_WINDOW, ...list];
+    const next = list[0] === IMAGE_WINDOW ? list : [IMAGE_WINDOW, ...list];
     const same = (a?: Preset, b?: Preset) =>
-      !!a && !!b && a.window?.center === b.window?.center && a.window?.width === b.window?.width;
+      !!a && !!b && a.name === b.name && a.window?.center === b.window?.center && a.window?.width === b.window?.width;
+    // the same list again: nothing to draw
+    if (next.length === before.length && next.every((p, i) => same(p, before[i]))) return;
+    this.presets = next;
     for (const cell of this.cells) {
       if (cell.kind === "3d" || cell.kind === "video") continue;
       cell.presetSelect.replaceChildren(
