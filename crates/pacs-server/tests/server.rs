@@ -905,3 +905,56 @@ async fn the_index_over_tls() {
         assert!(!encrypted(&open_archive(&settings(&[])).await.unwrap()).await);
     }
 }
+
+#[tokio::test]
+async fn without_a_login_window_presets_are_the_servers_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let req = |method: &str, uri: &str, body: &str| {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_owned()))
+            .unwrap()
+    };
+    let settings = settings_in(dir.path(), &[]);
+    let app = app(open_archive(&settings).await.unwrap(), &settings).unwrap();
+
+    let (status, _, body) = call(&app, req("GET", "/ui/api/window-presets", "")).await;
+    assert_eq!(status, StatusCode::OK);
+    let lists: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        lists["defaults"][1],
+        json!({"id": "default-liver", "label": "Liver", "width": 160.0, "center": 60.0})
+    );
+    assert_eq!(lists["mine"], json!([]));
+
+    // nobody to own one
+    let preset = r#"{"label":"Portal","width":350,"center":90}"#;
+    let (status, _, _) = call(&app, req("POST", "/ui/api/window-presets/mine", preset)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // the defaults are anyone's to change, and kept across a restart
+    let (status, _, _) = call(&app, req("POST", "/ui/api/window-presets/defaults", preset)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _, _) = call(
+        &app,
+        req(
+            "DELETE",
+            "/ui/api/window-presets/defaults/default-brain",
+            "",
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    drop(app);
+    let app = app_again(&settings).await;
+    let (_, _, body) = call(&app, req("GET", "/ui/api/window-presets", "")).await;
+    let lists: Value = serde_json::from_slice(&body).unwrap();
+    let labels: Vec<&str> = lists["defaults"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, ["Soft tissue", "Liver", "Lung", "Bone", "Portal"]);
+}

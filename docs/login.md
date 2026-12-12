@@ -37,7 +37,7 @@ the ones it is given.
 | `remote` | everything about remote AEs (`/modalities`, `/jobs`) |
 | `delete` | deleting patients, studies, series and instances |
 | `modify` | [modifying a patient](patients.md) (name, ID, birth date, sex) or merging two, which rewrites their files |
-| `users` | managing users and roles |
+| `users` | managing users and roles, and the viewer's default window presets |
 
 `remote` is apart from `read` because a search on a remote AE shows the hospital's patients,
 identified, which someone who may only read a de-identified archive must not see.

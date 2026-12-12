@@ -14,7 +14,7 @@ export const PERMISSIONS: { id: Permission; what: string; detail: string }[] = [
   { id: "remote", what: "Use remote archives", detail: "Search another PACS and pull studies from it" },
   { id: "delete", what: "Delete", detail: "Patients, studies, series and instances" },
   { id: "modify", what: "Modify patients", detail: "Correct a name, an ID, a birth date or a sex, or merge two patients" },
-  { id: "users", what: "Manage users and roles", detail: "Users, their roles, and what each role permits" },
+  { id: "users", what: "Manage users and roles", detail: "Users, their roles, what each role permits, and the viewer's default window presets" },
 ];
 
 /** "See studies and images, delete", for a line that sums a role up. */

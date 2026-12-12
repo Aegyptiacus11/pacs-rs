@@ -2005,3 +2005,219 @@ async fn the_described_login_routes_are_the_served_ones() {
     described::<Refused>(&wrong.body);
     described::<Refused>(&get(&app, "/auth/me", None).await.body);
 }
+
+#[tokio::test]
+async fn window_presets_are_each_users_and_the_defaults_an_administrators() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = start(&settings_in(dir.path(), &[])).await;
+    let admin = token_of(&app, "admin", ADMIN_PASSWORD).await;
+    let tokens = one_of_each(&app, &admin).await;
+    let reader = tokens["reader"].as_str();
+    let editor = tokens["editor"].as_str();
+    let list = |token: &str| {
+        let token = token.to_owned();
+        let app = app.clone();
+        async move { get(&app, "/ui/api/window-presets", Some(&token)).await }
+    };
+
+    // signed out: nothing
+    assert_eq!(
+        get(&app, "/ui/api/window-presets", None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // a reader keeps their own, which nobody else sees
+    let made = post(
+        &app,
+        "/ui/api/window-presets/mine",
+        Some(reader),
+        json!({"label": " Portal ", "width": 350, "center": 90}),
+    )
+    .await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+    assert_eq!(made.body["label"], "Portal");
+    let id = made.body["id"].as_str().unwrap().to_owned();
+    let theirs = list(reader).await.body;
+    assert_eq!(theirs["defaults"].as_array().unwrap().len(), 5);
+    assert_eq!(theirs["mine"][0]["label"], "Portal");
+    assert_eq!(list(editor).await.body["mine"], json!([]));
+    // another user cannot change or remove it
+    let path = format!("/ui/api/window-presets/mine/{id}");
+    let change = json!({"label": "Portal", "width": 300, "center": 80});
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &path,
+            Some(editor),
+            Some(change.clone()),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(&app, Method::DELETE, &path, Some(editor), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let changed = send(&app, Method::PUT, &path, Some(reader), Some(change), None).await;
+    assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
+    assert_eq!(list(reader).await.body["mine"][0]["width"], 300.0);
+
+    // the defaults: only who manages users changes them
+    let lung = json!({"label": "Abdomen", "width": 350, "center": 50});
+    for token in [reader, editor, tokens["manager"].as_str()] {
+        assert_eq!(
+            post(
+                &app,
+                "/ui/api/window-presets/defaults",
+                Some(token),
+                lung.clone()
+            )
+            .await
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            send(
+                &app,
+                Method::DELETE,
+                "/ui/api/window-presets/defaults/default-liver",
+                Some(token),
+                None,
+                None
+            )
+            .await
+            .status,
+            StatusCode::FORBIDDEN
+        );
+    }
+    let added = post(&app, "/ui/api/window-presets/defaults", Some(&admin), lung).await;
+    assert_eq!(added.status, StatusCode::CREATED, "{}", added.body);
+    let defaults = list(reader).await.body["defaults"].clone();
+    assert_eq!(
+        defaults.as_array().unwrap().last().unwrap()["label"],
+        "Abdomen"
+    );
+    // nor through one's own list
+    assert_eq!(
+        send(
+            &app,
+            Method::DELETE,
+            "/ui/api/window-presets/mine/default-liver",
+            Some(&admin),
+            None,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+
+    // order: every id once
+    let mut ids: Vec<String> = defaults
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap().to_owned())
+        .collect();
+    ids.reverse();
+    let ordered = send(
+        &app,
+        Method::PUT,
+        "/ui/api/window-presets/defaults/order",
+        Some(&admin),
+        Some(json!({ "ids": ids })),
+        None,
+    )
+    .await;
+    assert_eq!(ordered.status, StatusCode::NO_CONTENT, "{}", ordered.body);
+    assert_eq!(list(reader).await.body["defaults"][0]["label"], "Abdomen");
+    let short = send(
+        &app,
+        Method::PUT,
+        "/ui/api/window-presets/defaults/order",
+        Some(&admin),
+        Some(json!({ "ids": &ids[1..] })),
+        None,
+    )
+    .await;
+    assert_eq!(short.status, StatusCode::BAD_REQUEST, "{}", short.body);
+}
+
+#[tokio::test]
+async fn bad_window_presets_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = start(&settings_in(dir.path(), &[])).await;
+    let admin = token_of(&app, "admin", ADMIN_PASSWORD).await;
+    for body in [
+        json!({"label": "", "width": 400, "center": 40}),
+        json!({"label": "   ", "width": 400, "center": 40}),
+        json!({"label": "x".repeat(65), "width": 400, "center": 40}),
+        json!({"label": "A", "width": 0, "center": 40}),
+        json!({"label": "A", "width": 2_000_000, "center": 40}),
+        json!({"label": "A", "width": 400, "center": -2_000_000}),
+        json!({"label": "A", "width": 400}),
+        json!({"label": "A", "width": "400", "center": 40}),
+        json!({"label": "A", "width": 400, "center": 40, "extra": 1}),
+    ] {
+        let got = post(
+            &app,
+            "/ui/api/window-presets/mine",
+            Some(&admin),
+            body.clone(),
+        )
+        .await;
+        assert_eq!(got.status, StatusCode::BAD_REQUEST, "{body}: {}", got.body);
+    }
+    // a name twice in a list, whatever its case
+    let liver = json!({"label": "liver", "width": 150, "center": 30});
+    let got = post(
+        &app,
+        "/ui/api/window-presets/defaults",
+        Some(&admin),
+        liver.clone(),
+    )
+    .await;
+    assert_eq!(got.status, StatusCode::CONFLICT, "{}", got.body);
+    assert_eq!(
+        post(&app, "/ui/api/window-presets/mine", Some(&admin), liver)
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+    // a list that is neither
+    assert_eq!(
+        post(
+            &app,
+            "/ui/api/window-presets/theirs",
+            Some(&admin),
+            json!({"label": "A", "width": 1, "center": 0})
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    // a list holds at most fifty
+    for i in 0..49 {
+        let got = post(
+            &app,
+            "/ui/api/window-presets/mine",
+            Some(&admin),
+            json!({"label": format!("P{i}"), "width": 100, "center": 0}),
+        )
+        .await;
+        assert_eq!(got.status, StatusCode::CREATED, "{i}: {}", got.body);
+    }
+    let over = post(
+        &app,
+        "/ui/api/window-presets/mine",
+        Some(&admin),
+        json!({"label": "P49", "width": 100, "center": 0}),
+    )
+    .await;
+    assert_eq!(over.status, StatusCode::CONFLICT, "{}", over.body);
+}

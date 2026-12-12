@@ -59,6 +59,7 @@ pub mod search;
 mod seen;
 mod trash;
 mod users;
+mod window_presets;
 mod worklist;
 pub use audited::AuditedStudy;
 pub use checks::{CheckCounts, FailedFile, StoredFile};
@@ -76,6 +77,7 @@ pub use search::{Key, StudyCursor, StudySearch, first_value};
 pub use seen::SeenBy;
 pub use trash::{TrashEntry, TrashFile};
 pub use users::{ProviderLink, ProviderUser, StoredUser, UserChange};
+pub use window_presets::StoredWindowPreset;
 pub use worklist::{
     PatientQuery, PatientSort, WorklistFacets, WorklistPatient, WorklistQuery, WorklistSort,
     WorklistStudy, WorklistSummary,

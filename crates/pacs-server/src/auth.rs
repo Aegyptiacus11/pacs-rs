@@ -16,7 +16,7 @@
 //! | `remote` | everything about remote AEs (`/modalities`, `/jobs`), which reaches the hospital's PACS |
 //! | `delete` | deleting patients, studies, series and instances |
 //! | `modify` | modifying a patient (name, ID, birth date, sex) or merging two, which rewrites their files |
-//! | `users` | managing users and roles (`/users`, `/roles`), and the remote AEs (`PUT` and `DELETE /modalities/{id}`) |
+//! | `users` | managing users and roles (`/users`, `/roles`), the remote AEs (`PUT` and `DELETE /modalities/{id}`), and the viewer's default window presets |
 //!
 //! Roles are in the index and can be changed (`/roles`). A server starts with four: `reader`
 //! (read), `editor` (read, write, remote), `manager` (also delete) and `admin` (everything).
@@ -202,6 +202,14 @@ pub fn right_for(method: &Method, path: &str) -> Right {
         };
     }
     if under("/auth") {
+        return Right::SignedIn;
+    }
+    // the viewer's window presets: everyone keeps their own (with no other right needed, as
+    // their account); the server's defaults are changed by who manages users
+    if under("/ui/api/window-presets/defaults") && !matches!(*method, Method::GET | Method::HEAD) {
+        return Right::Admin;
+    }
+    if under("/ui/api/window-presets") {
         return Right::SignedIn;
     }
     // Remote AEs: a search there lists the hospital's patients, identified, and a move brings
@@ -2430,6 +2438,7 @@ mod tests {
             "/dicom-web/studies",
             "/ui/api/studies",
             "/ui/api/protocols",
+            "/ui/api/window-presets",
             "/auth/me",
             "/auth/logout-all",
             "/auth/password",
@@ -2465,6 +2474,17 @@ mod tests {
             (Method::PUT, "/ui/api/annotations/1.2", Write),
             (Method::PUT, "/ui/api/protocols/p1", Write),
             (Method::DELETE, "/ui/api/protocols/p1", Write),
+            (Method::GET, "/ui/api/window-presets", SignedIn),
+            (Method::POST, "/ui/api/window-presets/mine", SignedIn),
+            (Method::PUT, "/ui/api/window-presets/mine/p1", SignedIn),
+            (Method::PUT, "/ui/api/window-presets/mine/order", SignedIn),
+            (Method::DELETE, "/ui/api/window-presets/mine/p1", SignedIn),
+            (Method::POST, "/ui/api/window-presets/defaults", Admin),
+            (Method::PUT, "/ui/api/window-presets/defaults/p1", Admin),
+            (Method::PUT, "/ui/api/window-presets/defaults/order", Admin),
+            (Method::DELETE, "/ui/api/window-presets/defaults/p1", Admin),
+            // not a prefix match on a longer name
+            (Method::POST, "/ui/api/window-presets-x", Write),
             (Method::PATCH, "/studies/abc", Write),
             (Method::GET, "/modalities", Remote),
             (Method::GET, "/modalities/hospital/studies", Remote),

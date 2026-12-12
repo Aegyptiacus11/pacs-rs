@@ -1,11 +1,11 @@
 // Hash routes: #/studies[?patient=ID][&open=STUDY], #/patients[?open=PATIENT], #/server,
-// #/remote[?open=AE], #/jobs[?open=JOB], #/settings[/users|roles|tools|account|about],
+// #/remote[?open=AE], #/jobs[?open=JOB], #/settings[/users|roles|tools|remotes|presets|account|about],
 // #/view/STUDY[/SERIES][?compare=STUDY]: without a series the viewer hangs the study by
 // protocol; with another study, the two side by side.
 
 import { useSyncExternalStore } from "react";
 
-export type SettingsSection = "users" | "roles" | "tools" | "remotes" | "account" | "about";
+export type SettingsSection = "users" | "roles" | "tools" | "remotes" | "presets" | "account" | "about";
 
 export type Route =
   | { page: "studies"; patient: string | null; open: string | null }
@@ -21,7 +21,7 @@ function parse(): Route {
   const params = new URLSearchParams(query);
   const view = /^\/view\/([\w-]+)(?:\/([\w-]+))?$/.exec(path);
   if (view) return { page: "view", study: view[1], series: view[2] ?? null, compare: params.get("compare") };
-  const settings = /^\/settings(?:\/(users|roles|tools|remotes|account|about))?$/.exec(path);
+  const settings = /^\/settings(?:\/(users|roles|tools|remotes|presets|account|about))?$/.exec(path);
   if (settings) return { page: "settings", section: (settings[1] as SettingsSection) ?? null };
   if (path === "/patients") return { page: "patients", open: params.get("open") };
   if (path === "/server") return { page: "server" };

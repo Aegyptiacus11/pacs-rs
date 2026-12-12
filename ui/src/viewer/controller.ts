@@ -58,6 +58,7 @@ import { api, formatDate, formatTime, HttpError, personName, sexAge, WEB } from 
 import { first, num, tag } from "@/lib/pixels";
 import { authFetch, authHeaders, videosReady } from "@/lib/session";
 import { playback } from "@/viewer/cine";
+import { IMAGE_WINDOW, type Preset } from "@/lib/window-presets";
 import { videoControl, type VideoControl } from "@/viewer/video-cell";
 import { fetchAnnotations, saveAnnotations } from "@/viewer/annotations";
 import { contourCut, OverlayError, readOverlay, segOnImages, topSegments, type Layer, type Plane as ImagePlane, type Rgb, type Roi } from "@/viewer/segmentation";
@@ -103,14 +104,6 @@ export const TOOLS = {
 } as const;
 export type ToolName = keyof typeof TOOLS;
 
-export const PRESETS = [
-  { name: "Default", window: null },
-  { name: "Soft tissue", window: { center: 40, width: 400 } },
-  { name: "Liver", window: { center: 60, width: 160 } },
-  { name: "Lung", window: { center: -600, width: 1500 } },
-  { name: "Bone", window: { center: 400, width: 1800 } },
-  { name: "Brain", window: { center: 40, width: 80 } },
-] as const;
 
 /** Slabs of an MPR view: thin, or a maximum intensity projection this thick (mm). */
 export const SLABS = [
@@ -449,6 +442,8 @@ export class Viewer {
   private mprGroup: NonNullable<ReturnType<typeof ToolGroupManager.createToolGroup>>;
   private vrGroup: NonNullable<ReturnType<typeof ToolGroupManager.createToolGroup>>;
   private cells: Cell[] = [];
+  /** The window presets each image's menu offers, the image's own first (setPresets). */
+  private presets: Preset[] = [IMAGE_WINDOW];
   private current = 0;
   private layout = 0;
   private mode: "stack" | "mpr" = "stack";
@@ -910,7 +905,7 @@ export class Viewer {
       return s;
     };
     // in a 3D view, how the volume is rendered (the CT list until the series is known)
-    const presetSelect = kind === "3d" ? select(RENDERS.CT.map((r) => r.name), "Rendering") : select(PRESETS.map((p) => p.name), "Window preset");
+    const presetSelect = kind === "3d" ? select(RENDERS.CT.map((r) => r.name), "Rendering") : select(this.presets.map((p) => p.name), "Window preset");
     const slabSelect = select(SLABS.map((s) => s.name), "Slab");
     // the plane any viewport outside MPR shows: the images as acquired, or a plane of the volume
     const planeSelect = select(PLANES.map((p) => p.name), "Plane");
@@ -994,7 +989,7 @@ export class Viewer {
       if (cell === this.active()) this.emit();
     }) as EventListener);
     element.addEventListener(Enums.Events.VOI_MODIFIED, () => {
-      const w = PRESETS[cell.preset]?.window;
+      const w = this.presets[cell.preset]?.window;
       if (w) {
         const voi = (cell.viewport as any).getProperties()?.voiRange;
         const want = utilities.windowLevel.toLowHighRange(w.width, w.center);
@@ -2107,9 +2102,11 @@ export class Viewer {
       this.overlays(cell);
       return this.emit();
     }
+    const preset = this.presets[i];
+    if (!preset) return;
     cell.preset = i;
     cell.presetSelect.value = String(i);
-    const w = PRESETS[i].window;
+    const w = preset.window;
     const vp = cell.viewport as any;
     if (w) vp.setProperties({ voiRange: utilities.windowLevel.toLowHighRange(w.width, w.center) });
     else {
@@ -2118,6 +2115,31 @@ export class Viewer {
     }
     vp.render();
     this.emit();
+  }
+  /** The window presets to offer, the image's own first (lib/window-presets.ts). An image
+   * shown in a preset that is no longer at its place keeps its window, as one of none. */
+  setPresets(list: Preset[]) {
+    const before = this.presets;
+    this.presets = list[0] === IMAGE_WINDOW ? list : [IMAGE_WINDOW, ...list];
+    const same = (a?: Preset, b?: Preset) =>
+      !!a && !!b && a.window?.center === b.window?.center && a.window?.width === b.window?.width;
+    for (const cell of this.cells) {
+      if (cell.kind === "3d" || cell.kind === "video") continue;
+      cell.presetSelect.replaceChildren(
+        ...this.presets.map((p, j) => Object.assign(document.createElement("option"), { value: String(j), textContent: p.name })),
+      );
+      if (cell.preset >= 0 && !same(before[cell.preset], this.presets[cell.preset])) cell.preset = -1;
+      cell.presetSelect.value = cell.preset >= 0 ? String(cell.preset) : "";
+    }
+    this.emit();
+  }
+  /** The active image's window as it is now, rounded; null when it has none. */
+  currentWindow(cell = this.active()): { width: number; center: number } | null {
+    if (!cell || cell.kind === "3d" || cell.kind === "video") return null;
+    const voi = (cell.viewport as any).getProperties?.()?.voiRange;
+    if (!voi) return null;
+    const wl = utilities.windowLevel.toWindowLevel(voi.lower, voi.upper);
+    return { width: Math.max(1, Math.round(wl.windowWidth)), center: Math.round(wl.windowCenter) };
   }
   toggleInvert(cell = this.active()) {
     if (cell.kind === "3d") return;
