@@ -4,11 +4,11 @@
 // (/ui/api/patients).
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDownUp, Check, Columns2, Download, Ellipsis, Eye, FileStack, GitMerge, Trash2, UserPen, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns2, Download, Ellipsis, Eye, FileStack, GitMerge, Trash2, UserPen, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDelete, type PendingDelete } from "@/components/confirm-delete";
 import { may } from "@/lib/session";
@@ -24,17 +24,30 @@ import { cn } from "@/lib/utils";
 import { afterDelete } from "@/lib/config";
 import { MergePatientDialog, ModifyPatientDialog } from "@/pages/modify-patient";
 
-const SORTS: [PatientQuery["sort"], boolean, string][] = [
-  ["last", true, "Latest study first"],
-  ["name", false, "Name, A to Z"],
-  ["studies", true, "Most studies first"],
-];
+type PatientSort = { key: PatientQuery["sort"]; desc: boolean };
+
+/** A column's heading that sorts by it; a name starts at A, the others at the most. */
+function SortBy({ by, sort, onSort, children }: { by: PatientQuery["sort"]; sort: PatientSort; onSort: (s: PatientSort) => void; children: ReactNode }) {
+  const on = sort.key === by;
+  return (
+    <button
+      type="button"
+      aria-label={`Sort by ${children}`}
+      aria-pressed={on}
+      className={cn("-mx-2 inline-flex h-7 items-center gap-1 rounded px-2 hover:bg-muted hover:text-foreground", on && "text-foreground")}
+      onClick={() => onSort({ key: by, desc: on ? !sort.desc : by !== "name" })}
+    >
+      {children}
+      {on && (sort.desc ? <ArrowDown className="size-3.5" /> : <ArrowUp className="size-3.5" />)}
+    </button>
+  );
+}
 
 export function PatientsPage({ open }: { open: string | null }) {
   const refresh = useRefreshStudies();
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState(0);
+  const [sort, setSort] = useState<PatientSort>({ key: "last", desc: true });
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: PAGE_SIZE });
   const [current, setCurrent] = useState<string | null>(open);
   const list = useRef<HTMLDivElement>(null);
@@ -60,8 +73,7 @@ export function PatientsPage({ open }: { open: string | null }) {
   }, [typed]);
   useEffect(() => setPagination((p) => (p.pageIndex ? { ...p, pageIndex: 0 } : p)), [q, sort]);
   const { pageIndex, pageSize } = pagination;
-  const [key, desc] = SORTS[sort];
-  const page = usePatientPage({ q, sort: key, desc, offset: pageIndex * pageSize, limit: pageSize });
+  const page = usePatientPage({ q, sort: sort.key, desc: sort.desc, offset: pageIndex * pageSize, limit: pageSize });
   const rows = page.data?.patients ?? [];
   const total = page.data?.total ?? 0;
   const known = useRef(new Map<string, Patient>()).current;
@@ -85,36 +97,30 @@ export function PatientsPage({ open }: { open: string | null }) {
       {/* as on the studies page: the list is the page, and the chosen patient sits beside it */}
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="px-4 pt-4 pb-3 md:px-6 md:pt-5">
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight">Patients</h1>
-              <p className="text-sm text-muted-foreground">{page.isPending ? "Loading…" : `${plural(total, "patient")}${q ? " match" : ""}`}</p>
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-muted-foreground">
-                  <ArrowDownUp className="size-3.5" /> {SORTS[sort][2]}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuLabel>Order</DropdownMenuLabel>
-                {SORTS.map(([, , label], i) => (
-                  <DropdownMenuItem key={label} onSelect={() => setSort(i)}>
-                    <Check className={cn(sort !== i && "opacity-0")} /> {label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          <h1 className="text-lg font-semibold tracking-tight">Patients</h1>
+          <p className="text-sm text-muted-foreground">{page.isPending ? "Loading…" : `${plural(total, "patient")}${q ? " match" : ""}`}</p>
           <FilterBox value={typed} onChange={setTyped} placeholder="Filter: name or patient ID…" className="mt-3 w-full sm:w-72" />
         </div>
         <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Patients" className="min-h-0 flex-1 overflow-y-auto border-t outline-none">
           {/* what the columns are, where there is room for columns */}
           <div className="sticky top-0 z-10 hidden h-9 items-center gap-3 border-b bg-background px-6 text-xs font-medium text-muted-foreground md:flex">
-            <span className="flex-1 pl-12">Patient</span>
+            <span className="flex-1 pl-12">
+              <SortBy by="name" sort={sort} onSort={setSort}>
+                Patient
+              </SortBy>
+            </span>
             <span className="w-44">Modalities</span>
-            <span className="w-20 text-right">Images</span>
-            <span className="w-28 text-right">Last study</span>
+            <span className="w-24 text-right">
+              <SortBy by="studies" sort={sort} onSort={setSort}>
+                Studies
+              </SortBy>
+            </span>
+            <span className="w-24 text-right">Images</span>
+            <span className="w-32 text-right">
+              <SortBy by="last" sort={sort} onSort={setSort}>
+                Last study
+              </SortBy>
+            </span>
           </div>
           {page.isPending &&
             Array.from({ length: 8 }, (_, i) => (
@@ -143,10 +149,11 @@ export function PatientsPage({ open }: { open: string | null }) {
               <span className="hidden w-44 shrink-0 md:block">
                 <Modalities list={p.modalities} />
               </span>
-              <span className="tabular hidden w-20 shrink-0 text-right text-sm md:block">{p.instances.toLocaleString()}</span>
-              <span className="shrink-0 text-right md:w-28">
-                <span className="tabular block text-xs">{formatDate(p.last)}</span>
-                <span className="block text-[11px] text-muted-foreground">{plural(p.studies, "study", "studies")}</span>
+              <span className="tabular hidden w-24 shrink-0 text-right text-sm md:block">{p.studies.toLocaleString()}</span>
+              <span className="tabular hidden w-24 shrink-0 text-right text-sm md:block">{p.instances.toLocaleString()}</span>
+              <span className="shrink-0 text-right md:w-32">
+                <span className="tabular block text-xs md:text-sm">{formatDate(p.last)}</span>
+                <span className="block text-[11px] text-muted-foreground md:hidden">{plural(p.studies, "study", "studies")}</span>
               </span>
             </button>
           ))}
