@@ -39,7 +39,7 @@ test("a reader keeps their own and only sees the defaults", async ({ page, pacs 
   await dialog(page).getByLabel("Width").fill("350");
   await dialog(page).getByRole("button", { name: "Save" }).click();
   await expect(dialog(page)).toBeHidden();
-  expect(body).toEqual({ label: "Portal", width: 350, center: 90 });
+  expect(body).toEqual({ label: "Portal", modality: "CT", width: 350, center: 90 });
 });
 
 test("the server's refusal is shown and the dialog stays", async ({ page, pacs }) => {
@@ -81,4 +81,30 @@ test("without a login the defaults are the only list, and anyone's", async ({ pa
   await page.goto("#/settings/presets");
   await expect(section(page, "Server defaults").getByRole("button", { name: "Add a preset" })).toBeVisible();
   await expect(section(page, "Your presets")).toHaveCount(0);
+});
+
+test("the presets are grouped by modality, ordered within it, and one is made for another", async ({ page, pacs }) => {
+  const preset = (id: string, modality: string | null) => ({ id, label: id, modality, width: 100, center: 50 });
+  pacs.on("GET", "/ui/api/window-presets", () => ({ json: { defaults: [preset("Any", null), preset("T1", "MR"), preset("Liver", "CT"), preset("T2", "MR")], mine: [] } }));
+  let order: any = null;
+  let body: any = null;
+  pacs.on("PUT", "/ui/api/window-presets/defaults/order", (route) => ((order = route.request().postDataJSON()), { status: 204 }));
+  pacs.on("POST", "/ui/api/window-presets/defaults", (route) => ((body = route.request().postDataJSON()), { status: 201, json: { id: "new", ...body } }));
+  await page.goto("#/settings/presets");
+  const defaults = section(page, "Server defaults");
+  await expect(defaults.getByRole("rowheader")).toHaveText(["CT · Computed tomography", "MR · Magnetic resonance", "Every modality"]);
+  // T2 goes before T1, the other MR one; the rest stay where they are
+  await expect(defaults.getByRole("row", { name: /^T1/ }).getByRole("button", { name: "Move up" })).toBeDisabled();
+  await defaults.getByRole("row", { name: /^T2/ }).getByRole("button", { name: "Move up" }).click();
+  await expect.poll(() => order).toEqual({ ids: ["Any", "T2", "Liver", "T1"] });
+
+  await defaults.getByRole("button", { name: "Add a preset" }).click();
+  await dialog(page).getByLabel("Name").fill("Bone scan");
+  await dialog(page).getByRole("combobox", { name: "For" }).click();
+  await page.getByRole("option", { name: "NM · Nuclear medicine" }).click();
+  await dialog(page).getByLabel("Width").fill("200");
+  await dialog(page).getByLabel("Level").fill("100");
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect(body).toEqual({ label: "Bone scan", modality: "NM", width: 200, center: 100 });
 });

@@ -71,11 +71,11 @@ export class Pacs {
     this.on("GET", "/ui/api/window-presets", () => ({
       json: {
         defaults: [
-          { id: "default-soft-tissue", label: "Soft tissue", width: 400, center: 40 },
-          { id: "default-liver", label: "Liver", width: 160, center: 60 },
-          { id: "default-lung", label: "Lung", width: 1500, center: -600 },
-          { id: "default-bone", label: "Bone", width: 1800, center: 400 },
-          { id: "default-brain", label: "Brain", width: 80, center: 40 },
+          { id: "default-soft-tissue", label: "Soft tissue", modality: "CT", width: 400, center: 40 },
+          { id: "default-liver", label: "Liver", modality: "CT", width: 160, center: 60 },
+          { id: "default-lung", label: "Lung", modality: "CT", width: 1500, center: -600 },
+          { id: "default-bone", label: "Bone", modality: "CT", width: 1800, center: 400 },
+          { id: "default-brain", label: "Brain", modality: "CT", width: 80, center: 40 },
         ],
         mine: [],
       },
