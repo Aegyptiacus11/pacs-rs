@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +30,7 @@ function Step({ label, icon: Icon, disabled, onClick }: { label: string; icon: L
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={label} disabled={disabled} onClick={onClick}>
           <Icon />
         </Button>
       </TooltipTrigger>
@@ -65,7 +65,7 @@ export function Pager({
     if (to !== pageIndex) onPage(to);
   };
   return (
-    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t bg-background px-5 py-2 text-sm text-muted-foreground">
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t bg-background px-6 py-2 text-sm text-muted-foreground">
       <span className="tabular min-w-0 truncate">
         {pages > 1 && (
           <>
@@ -79,73 +79,69 @@ export function Pager({
       </span>
       {loading && <Loader2 className="size-3.5 shrink-0 animate-spin" aria-label="Loading the page" />}
       <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-        {total > PAGE_SIZES[0] && (
-          <div className="flex items-center gap-2">
-            <span>Rows</span>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              value={String(pageSize)}
-              onValueChange={(v) => v && onPageSize(Number(v))}
-              aria-label="Rows a page"
-            >
+        <label className="flex items-center gap-2">
+          <span className="whitespace-nowrap">Rows</span>
+          <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
+            <SelectTrigger className="h-8 w-[4.5rem] bg-card" aria-label="Rows a page">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
               {PAGE_SIZES.map((n) => (
-                <ToggleGroupItem key={n} value={String(n)} className="tabular h-8 px-2.5">
+                <SelectItem key={n} value={String(n)}>
                   {n}
-                </ToggleGroupItem>
+                </SelectItem>
               ))}
-            </ToggleGroup>
-          </div>
-        )}
-        {pages > 1 && (
-          <nav aria-label="Pages" className="flex items-center gap-1">
-            <Step label="First page" icon={ChevronsLeft} disabled={pageIndex === 0} onClick={() => go(0)} />
-            <Step label="Previous page" icon={ChevronLeft} disabled={pageIndex === 0} onClick={() => go(pageIndex - 1)} />
-            {pageStrip(pageIndex + 1, pages).map((p, i) =>
-              p === null ? (
-                <span key={`gap-${i}`} className="px-1" aria-hidden>
-                  …
-                </span>
-              ) : (
-                <Button
-                  key={p}
-                  variant={p === pageIndex + 1 ? "outline" : "ghost"}
-                  size="sm"
-                  aria-current={p === pageIndex + 1 ? "page" : undefined}
-                  aria-label={`Page ${p}`}
-                  className={cn("tabular h-8 min-w-8 px-2", p === pageIndex + 1 && "border-selection/40 bg-selection-soft text-selection hover:bg-selection-soft dark:border-selection/40 dark:bg-selection-soft")}
-                  onClick={() => go(p - 1)}
-                >
-                  {p}
-                </Button>
-              ),
-            )}
-            <Step label="Next page" icon={ChevronRight} disabled={pageIndex >= pages - 1} onClick={() => go(pageIndex + 1)} />
-            <Step label="Last page" icon={ChevronsRight} disabled={pageIndex >= pages - 1} onClick={() => go(pages - 1)} />
-            {pages > 5 && (
-              <form
-                className="ml-1"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const n = parseInt(typed, 10);
-                  if (Number.isFinite(n)) go(n - 1);
-                  setTyped("");
-                }}
+            </SelectContent>
+          </Select>
+        </label>
+        {/* always there, one page or fifty: where the pages are does not depend on how many
+            rows a list happens to hold */}
+        <nav aria-label="Pages" className="flex items-center gap-1">
+          <Step label="First page" icon={ChevronsLeft} disabled={pageIndex === 0} onClick={() => go(0)} />
+          <Step label="Previous page" icon={ChevronLeft} disabled={pageIndex === 0} onClick={() => go(pageIndex - 1)} />
+          {pageStrip(pageIndex + 1, pages).map((p, i) =>
+            p === null ? (
+              <span key={`gap-${i}`} className="px-1" aria-hidden>
+                …
+              </span>
+            ) : (
+              <Button
+                key={p}
+                variant={p === pageIndex + 1 ? "outline" : "ghost"}
+                size="sm"
+                aria-current={p === pageIndex + 1 ? "page" : undefined}
+                aria-label={`Page ${p}`}
+                className={cn("tabular h-8 min-w-8 px-2", p === pageIndex + 1 && "border-selection/40 bg-selection-soft text-selection hover:bg-selection-soft dark:border-selection/40 dark:bg-selection-soft")}
+                onClick={() => go(p - 1)}
               >
-                <Input
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))}
-                  inputMode="numeric"
-                  placeholder="Page"
-                  aria-label={`Go to page (1 to ${pages})`}
-                  title={`Go to page (1 to ${pages}), then Enter`}
-                  className="tabular h-8 w-16 bg-card text-center"
-                />
-              </form>
-            )}
-          </nav>
-        )}
+                {p}
+              </Button>
+            ),
+          )}
+          <Step label="Next page" icon={ChevronRight} disabled={pageIndex >= pages - 1} onClick={() => go(pageIndex + 1)} />
+          <Step label="Last page" icon={ChevronsRight} disabled={pageIndex >= pages - 1} onClick={() => go(pages - 1)} />
+          {pages > 5 && (
+            <form
+              className="ml-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const n = parseInt(typed, 10);
+                if (Number.isFinite(n)) go(n - 1);
+                setTyped("");
+              }}
+            >
+              <Input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))}
+                inputMode="numeric"
+                placeholder="Page"
+                aria-label={`Go to page (1 to ${pages})`}
+                title={`Go to page (1 to ${pages}), then Enter`}
+                className="tabular h-8 w-16 bg-card text-center"
+              />
+            </form>
+          )}
+        </nav>
       </div>
     </div>
   );
