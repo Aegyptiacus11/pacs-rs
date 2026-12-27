@@ -79,8 +79,8 @@ pub use trash::{TrashEntry, TrashFile};
 pub use users::{ProviderLink, ProviderUser, StoredUser, UserChange};
 pub use window_presets::StoredWindowPreset;
 pub use worklist::{
-    PatientQuery, PatientSort, WorklistFacets, WorklistPatient, WorklistQuery, WorklistSort,
-    WorklistStudy, WorklistSummary,
+    ModalityShare, PatientQuery, PatientSort, WorklistFacets, WorklistPatient, WorklistQuery,
+    WorklistSort, WorklistStatistics, WorklistStudy, WorklistSummary,
 };
 
 #[derive(Debug, thiserror::Error)]

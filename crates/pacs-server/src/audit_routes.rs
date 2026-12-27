@@ -103,6 +103,8 @@ pub(crate) fn subject(method: &Method, path: &str, mount: &str) -> Option<Subjec
         ["ui", "api", "patients"]
         | ["ui", "api", "studies"]
         | ["ui", "api", "studies", "facets"]
+        | ["ui", "api", "studies", "known"]
+        | ["ui", "api", "statistics"]
             if get =>
         {
             Some(Subject::Search)
@@ -331,6 +333,8 @@ mod tests {
             (Method::GET, "/ui/api/studies", Some(Search)),
             (Method::GET, "/ui/api/patients", Some(Search)),
             (Method::GET, "/ui/api/studies/facets", Some(Search)),
+            (Method::GET, "/ui/api/studies/known", Some(Search)),
+            (Method::GET, "/ui/api/statistics", Some(Search)),
             (
                 Method::GET,
                 "/ui/api/annotations/1.2.3",
