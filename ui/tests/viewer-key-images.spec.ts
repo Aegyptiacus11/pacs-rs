@@ -135,17 +135,23 @@ test("an arrow is drawn with a label asked in the page, and kept with the measur
     await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.6, { steps: 8 });
     await page.mouse.up();
   };
-  // Cancel: no arrow
-  await drag();
-  await page.getByRole("dialog", { name: "Arrow label" }).getByRole("button", { name: "Cancel" }).click();
-  await page.waitForTimeout(300);
-  expect(saved.flat().filter((a) => a.metadata.toolName === "ArrowAnnotate")).toHaveLength(0);
-  await drag();
   const dialog = page.getByRole("dialog", { name: "Arrow label" });
+  // Cancel: no arrow, not even for as long as its label was being asked (a save is made 0.7 s
+  // after a change)
+  await drag();
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(1200);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  // the dialog and what dims the page behind it gone, or the next drag would be theirs
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("[data-slot=dialog-overlay]")).toHaveCount(0);
+  await drag();
   await dialog.getByLabel("Arrow label").fill("Mass");
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect.poll(() => saved.at(-1)?.filter((a: any) => a.metadata.toolName === "ArrowAnnotate").map((a: any) => a.data.label)).toEqual(["Mass"]);
   await expect(page.locator(".cs svg text", { hasText: "Mass" })).toHaveCount(1);
+  // every save there was had this arrow or none
+  expect(saved.flat().filter((a) => a.metadata.toolName === "ArrowAnnotate").every((a) => a.data.label === "Mass")).toBe(true);
 });
 
 test("a key image is marked on an image as acquired, not in MPR", async ({ page }) => {
