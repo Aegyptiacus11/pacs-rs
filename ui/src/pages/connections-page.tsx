@@ -185,7 +185,13 @@ function ThisServer() {
         </>
       ) : (
         <p className="mt-1 text-sm text-muted-foreground">
-          It does not listen for DICOM ({own.data.AETitle} has no port): it can search the other archives and fetch studies from those that allow C-GET, but none can send it anything. <code className="font-mono text-xs">PACS_DIMSE_LISTEN</code> in the server's settings opens its port.
+          It has no DICOM port open: it can search the other archives and fetch studies from those that allow it (C-GET), but none can send it anything.
+          {manages() && (
+            <>
+              {" "}
+              The setting <code className="font-mono text-xs">PACS_DIMSE_LISTEN</code> opens one when the server starts.
+            </>
+          )}
         </p>
       )}
     </section>
