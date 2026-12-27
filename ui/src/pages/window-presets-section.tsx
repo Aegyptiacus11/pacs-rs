@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { authOn, may, useSession } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import {
   addPreset,
   changePreset,
@@ -40,8 +41,8 @@ export function WindowPresetsSection() {
   const { user } = useSession();
   const lists = useWindowPresets();
   return (
-    <div className="grid gap-10">
-      {lists.isError && <p className="text-sm text-destructive">The presets could not be read: {(lists.error as Error).message}</p>}
+    <div className={cn("grid items-start gap-x-8 gap-y-10", authOn && user && "xl:grid-cols-2")}>
+      {lists.isError && <p role="alert" className="text-sm text-destructive xl:col-span-2">The presets could not be read: {(lists.error as Error).message}</p>}
       {authOn && user && (
         <PresetList
           scope="mine"
