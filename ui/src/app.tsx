@@ -13,6 +13,8 @@ import { SettingsPage } from "@/pages/settings-page";
 import { ServerPage } from "@/pages/server-page";
 import { RemotePage } from "@/pages/remote-page";
 import { JobsPage } from "@/pages/jobs-page";
+import { ConnectionsPage } from "@/pages/connections-page";
+import { StatisticsPage } from "@/pages/statistics-page";
 
 // Cornerstone loads only when a series is opened
 const ViewerPage = lazy(() => import("@/viewer/viewer-page").then((m) => ({ default: m.ViewerPage })));
@@ -54,6 +56,10 @@ export function App() {
             <RemotePage open={route.open} />
           ) : route.page === "jobs" ? (
             <JobsPage open={route.open} />
+          ) : route.page === "connections" ? (
+            <ConnectionsPage />
+          ) : route.page === "statistics" ? (
+            <StatisticsPage />
           ) : route.page === "patients" ? (
             <PatientsPage open={route.open} />
           ) : (

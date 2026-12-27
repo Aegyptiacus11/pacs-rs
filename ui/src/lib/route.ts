@@ -1,11 +1,12 @@
-// Hash routes: #/studies[?patient=ID][&open=STUDY], #/patients[?open=PATIENT], #/server,
-// #/remote[?open=AE], #/jobs[?open=JOB], #/settings[/users|roles|tools|remotes|presets|account|about],
+// Hash routes: #/studies[?patient=ID][&open=STUDY], #/patients[?open=PATIENT], #/statistics,
+// #/server, #/remote[?open=AE], #/jobs[?open=JOB], #/connections,
+// #/settings[/users|roles|tools|presets|account|about],
 // #/view/STUDY[/SERIES][?compare=STUDY]: without a series the viewer hangs the study by
 // protocol; with another study, the two side by side.
 
 import { useSyncExternalStore } from "react";
 
-export type SettingsSection = "users" | "roles" | "tools" | "remotes" | "presets" | "account" | "about";
+export type SettingsSection = "users" | "roles" | "tools" | "presets" | "account" | "about";
 
 export type Route =
   | { page: "studies"; patient: string | null; open: string | null }
@@ -14,6 +15,8 @@ export type Route =
   | { page: "server" }
   | { page: "remote"; open: string | null }
   | { page: "jobs"; open: string | null }
+  | { page: "connections" }
+  | { page: "statistics" }
   | { page: "view"; study: string; series: string | null; compare: string | null };
 
 function parse(): Route {
@@ -21,7 +24,10 @@ function parse(): Route {
   const params = new URLSearchParams(query);
   const view = /^\/view\/([\w-]+)(?:\/([\w-]+))?$/.exec(path);
   if (view) return { page: "view", study: view[1], series: view[2] ?? null, compare: params.get("compare") };
-  const settings = /^\/settings(?:\/(users|roles|tools|remotes|presets|account|about))?$/.exec(path);
+  // the connections were a section of the settings: a link kept to it still leads there
+  if (path === "/connections" || path === "/settings/remotes") return { page: "connections" };
+  if (path === "/statistics") return { page: "statistics" };
+  const settings = /^\/settings(?:\/(users|roles|tools|presets|account|about))?$/.exec(path);
   if (settings) return { page: "settings", section: (settings[1] as SettingsSection) ?? null };
   if (path === "/patients") return { page: "patients", open: params.get("open") };
   if (path === "/server") return { page: "server" };
@@ -54,6 +60,8 @@ export const href = {
     return `#/studies${q.size ? `?${q}` : ""}`;
   },
   server: () => "#/server",
+  statistics: () => "#/statistics",
+  connections: () => "#/connections",
   remote: (open?: string | null) => (open ? `#/remote?open=${encodeURIComponent(open)}` : "#/remote"),
   jobs: (open?: string | null) => (open ? `#/jobs?open=${encodeURIComponent(open)}` : "#/jobs"),
   patients: (open?: string | null) => (open ? `#/patients?open=${encodeURIComponent(open)}` : "#/patients"),

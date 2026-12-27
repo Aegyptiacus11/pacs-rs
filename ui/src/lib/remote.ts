@@ -3,9 +3,9 @@
 // studies, and the jobs that pull studies in (C-MOVE, or C-GET) and send them out (C-STORE).
 // Every call is one of the REST API (/modalities, /jobs).
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, HttpError, ROOT } from "@/lib/api";
-import { authFetch } from "@/lib/session";
+import { authFetch, authOn, may } from "@/lib/session";
 
 /** A remote AE; `fixed` when it comes from PACS_DIMSE_REMOTES, changed there only. */
 export type RemoteAe = { id: string; aet: string; host: string; port: number; tls: boolean; mayReceive: boolean; fixed: boolean };
@@ -76,6 +76,9 @@ export type RemoteStudy = {
   series: number | null;
   instances: number | null;
 };
+
+/** Where the interface's own API is, beside its page. */
+const UI = new URL("ui/", ROOT);
 
 const LIMIT = 200;
 
@@ -210,20 +213,42 @@ export type Job = {
   Restarts: number;
 };
 
-/** Every job, newest first, in one request; asked again every two seconds while one runs. */
-export function useJobs() {
+/** A job of the history: when it started, and the project it brings studies into, if one. */
+export type JobRow = Job & { StartedMs: number; Project: string | null };
+type JobPage = { Total: number; Running: number; Jobs: JobRow[] };
+
+/** A page of the jobs, newest first; asked again every two seconds while one runs. */
+export function useJobPage(offset: number, limit: number) {
   return useQuery({
-    queryKey: ["jobs"],
-    queryFn: async () => (await api<Job[]>("jobs?expand")).reverse(),
-    refetchInterval: (query) => (query.state.data?.some((j) => j.State === "Running") ? 2_000 : 15_000),
+    queryKey: ["jobs", offset, limit],
+    queryFn: () => api<JobPage>(`api/jobs?limit=${limit}${offset ? `&offset=${offset}` : ""}`, {}, UI),
+    refetchInterval: (query) => (query.state.data?.Running ? 2_000 : 15_000),
+    placeholderData: keepPreviousData,
   });
 }
+
+/** How many jobs run now. */
+export function useRunningJobs() {
+  return useQuery({
+    queryKey: ["jobs", "running"],
+    queryFn: async () => (await api<JobPage>("api/jobs?limit=1", {}, UI)).Running,
+    refetchInterval: (query) => (query.state.data ? 5_000 : 15_000),
+  });
+}
+
+/** This server as other systems reach it over DICOM; no port when it does not listen. */
+export function useOwnAddress() {
+  return useQuery({ queryKey: ["connection"], queryFn: () => api<{ AETitle: string; Port: number | null; TLS: boolean }>("api/connection", {}, UI) });
+}
+
+/** Whether the user connects and removes archives: an administrator, or anyone without a login. */
+export const manages = () => !authOn || may("admin");
 
 export function cancelJob(id: string) {
   return api<Job>(`jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
 }
 
-/** "Pull", "Send" or "Write back", for people. */
+/** "Bring in", "Send" or "Write back", for people. */
 export function jobKind(job: Job) {
-  return job.Type === "C-STORE" ? "Send" : job.Type === "WRITE-BACK" ? "Write back" : "Pull";
+  return job.Type === "C-STORE" ? "Send" : job.Type === "WRITE-BACK" ? "Write back" : "Bring in";
 }

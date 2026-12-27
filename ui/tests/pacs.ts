@@ -60,6 +60,11 @@ export class Pacs {
     this.on("GET", "/ui/api/studies", (_, url) =>
       ({ json: url.searchParams.get("summary") === "true" ? fixture("studies-summary.json") : fixture("studies.json") }));
     this.on("GET", "/ui/api/studies/facets", () => ({ json: fixture("studies-facets.json") }));
+    this.on("GET", "/ui/api/statistics", () => ({ json: fixture("statistics.json") }));
+    // nothing brought in or sent, and none of another archive's studies here
+    this.on("GET", "/ui/api/jobs", () => ({ json: { Total: 0, Running: 0, Jobs: [] } }));
+    this.on("GET", "/ui/api/studies/known", () => ({ json: [] }));
+    this.on("GET", "/ui/api/connection", () => ({ json: fixture("remote-connection.json") }));
     this.on("GET", "/ui/api/patients", () => ({ json: fixture("patients.json") }));
     this.on("GET", "/ui/api/server", () => ({ json: fixture("server.json") }));
     // the window presets a new server starts with (crates/pacs-index/migrations), none of one's own
