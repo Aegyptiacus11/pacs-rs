@@ -58,7 +58,7 @@ import { api, formatDate, formatTime, HttpError, personName, sexAge, WEB } from 
 import { first, num, tag } from "@/lib/pixels";
 import { authFetch, authHeaders, videosReady } from "@/lib/session";
 import { playback } from "@/viewer/cine";
-import { IMAGE_WINDOW, type Preset } from "@/lib/window-presets";
+import { IMAGE_WINDOW, presetMenu, samePreset, spreadOf, type Preset, type PresetLists } from "@/lib/window-presets";
 import { videoControl, type VideoControl } from "@/viewer/video-cell";
 import { fetchAnnotations, saveAnnotations } from "@/viewer/annotations";
 import { contourCut, OverlayError, readOverlay, segOnImages, topSegments, type Layer, type Plane as ImagePlane, type Rgb, type Roi } from "@/viewer/segmentation";
@@ -329,7 +329,12 @@ type Cell = {
   data: Loaded | null;
   index: number;
   count: number;
+  /** the windows its menu offers (lib/window-presets.ts), the image's own first */
+  presets: Preset[];
+  /** the one it is shown in, its place in the menu; -1 for none of them */
   preset: number;
+  /** the two ends that one put the window at, to see it leave them */
+  presetRange: { lower: number; upper: number } | null;
   slab: number;
   invert: boolean;
   rotation: number;
@@ -406,6 +411,8 @@ export type ViewerState = {
   referenceLines: boolean;
   overlays: boolean;
   preset: number;
+  /** what the active image can be shown in, in its menu's order */
+  presets: Preset[];
   invert: boolean;
   playing: boolean;
   index: number;
@@ -442,8 +449,8 @@ export class Viewer {
   private mprGroup: NonNullable<ReturnType<typeof ToolGroupManager.createToolGroup>>;
   private vrGroup: NonNullable<ReturnType<typeof ToolGroupManager.createToolGroup>>;
   private cells: Cell[] = [];
-  /** The window presets each image's menu offers, the image's own first (setPresets). */
-  private presets: Preset[] = [IMAGE_WINDOW];
+  /** The window presets the server keeps, of which each image offers those that fit it. */
+  private presets: PresetLists | undefined;
   private current = 0;
   private layout = 0;
   private mode: "stack" | "mpr" = "stack";
@@ -813,6 +820,7 @@ export class Viewer {
       referenceLines: this.referenceLinesOn,
       overlays: this.overlaysOn,
       preset: cell?.preset ?? 0,
+      presets: cell?.kind === "3d" ? rendersOf(cell.data).map((r) => ({ name: r.name, window: null, group: null })) : (cell?.presets ?? [IMAGE_WINDOW]),
       invert: cell?.invert ?? false,
       playing: cell?.playing ?? false,
       index: cell?.index ?? 0,
@@ -914,7 +922,7 @@ export class Viewer {
       return s;
     };
     // in a 3D view, how the volume is rendered (the CT list until the series is known)
-    const presetSelect = kind === "3d" ? select(RENDERS.CT.map((r) => r.name), "Rendering") : select(this.presets.map((p) => p.name), "Window preset");
+    const presetSelect = kind === "3d" ? select(RENDERS.CT.map((r) => r.name), "Rendering") : select([IMAGE_WINDOW.name], "Window preset");
     const slabSelect = select(SLABS.map((s) => s.name), "Slab");
     // the plane any viewport outside MPR shows: the images as acquired, or a plane of the volume
     const planeSelect = select(PLANES.map((p) => p.name), "Plane");
@@ -958,7 +966,7 @@ export class Viewer {
     const cell: Cell = {
       i, id, kind, orientation, group, element, wrap, ov, note, bar, dot: dotEl, scale, masks, contours, presetSelect, slabSelect, planeSelect,
       viewport: this.engine.getViewport(id),
-      seriesId: null, data: null, index: 0, count: 0, preset: 0, slab: 0, invert: false, rotation: 0, fitZoom: null, failed: new Set(), playing: false,
+      seriesId: null, data: null, index: 0, count: 0, presets: [IMAGE_WINDOW], preset: 0, presetRange: null, slab: 0, invert: false, rotation: 0, fitZoom: null, failed: new Set(), playing: false,
     };
     presetSelect.addEventListener("change", () => this.setPreset(Number(presetSelect.value), cell));
     slabSelect.addEventListener("change", () => this.setSlab(Number(slabSelect.value), cell));
@@ -998,12 +1006,12 @@ export class Viewer {
       if (cell === this.active()) this.emit();
     }) as EventListener);
     element.addEventListener(Enums.Events.VOI_MODIFIED, () => {
-      const w = this.presets[cell.preset]?.window;
-      if (w) {
+      const want = cell.presetRange;
+      if (want) {
         const voi = (cell.viewport as any).getProperties()?.voiRange;
-        const want = utilities.windowLevel.toLowHighRange(w.width, w.center);
         if (voi && (Math.abs(voi.lower - want.lower) > 0.5 || Math.abs(voi.upper - want.upper) > 0.5)) {
           cell.preset = -1;
+          cell.presetRange = null;
           cell.presetSelect.value = "";
           if (cell === this.active()) this.emit();
         }
@@ -1152,8 +1160,8 @@ export class Viewer {
       return this.show(next, id, at);
     }
     if (data.video) return this.showVideo(cell, data);
-    Object.assign(cell, { data, failed: new Set(), preset: 0, rotation: 0, count: data.slots.length });
-    cell.presetSelect.value = "0";
+    Object.assign(cell, { data, failed: new Set(), preset: 0, presetRange: null, rotation: 0, count: data.slots.length });
+    this.offer(cell);
     if (!data.slots.length) {
       cell.note.textContent = "This series has no images";
       return this.emit();
@@ -1936,6 +1944,7 @@ export class Viewer {
     if (plane === "original") await this.show(next, data.series.ID);
     else {
       Object.assign(next, { seriesId: data.series.ID, data, count: 1 });
+      this.offer(next);
       next.note.textContent = "Loading the volume…";
       this.emit();
       try {
@@ -2028,7 +2037,10 @@ export class Viewer {
     this.frame();
     this.refit();
     const volumeId = await this.volumeOf(data);
-    for (const cell of this.cells) Object.assign(cell, { seriesId: data.series.ID, data, count: 1 });
+    for (const cell of this.cells) {
+      Object.assign(cell, { seriesId: data.series.ID, data, count: 1 });
+      this.offer(cell);
+    }
     await setVolumesForViewports(this.engine, [{ volumeId }], this.cells.map((c) => c.id));
     // the fourth view: the whole volume as a coronal MIP, like a radiograph
     this.setSlab(SLABS.length - 1, this.cells[3]);
@@ -2111,13 +2123,22 @@ export class Viewer {
       this.overlays(cell);
       return this.emit();
     }
-    const preset = this.presets[i];
-    if (!preset) return;
-    cell.preset = i;
-    cell.presetSelect.value = String(i);
+    const preset = cell.presets[i];
+    if (!preset || cell.kind === "video") return;
     const w = preset.window;
+    const range = w ? utilities.windowLevel.toLowHighRange(w.width, w.center) : preset.spread ? spreadOf(this.valuesOn(cell), preset.spread) : null;
+    if (preset.spread && !range) {
+      // the menu goes back to what the image is shown in
+      cell.presetSelect.value = cell.preset >= 0 ? String(cell.preset) : "";
+      cell.note.textContent = "The image has no range of values to spread yet";
+      setTimeout(() => (cell.note.textContent = ""), 2500);
+      return;
+    }
+    cell.preset = i;
+    cell.presetRange = range;
+    cell.presetSelect.value = String(i);
     const vp = cell.viewport as any;
-    if (w) vp.setProperties({ voiRange: utilities.windowLevel.toLowHighRange(w.width, w.center) });
+    if (range) vp.setProperties({ voiRange: range });
     else {
       vp.resetProperties();
       vp.setProperties({ invert: cell.invert });
@@ -2125,25 +2146,55 @@ export class Viewer {
     vp.render();
     this.emit();
   }
-  /** The window presets to offer, the image's own first (lib/window-presets.ts). An image
-   * shown in a preset that is no longer at its place keeps its window, as one of none. */
-  setPresets(list: Preset[]) {
-    const before = this.presets;
-    const next = list[0] === IMAGE_WINDOW ? list : [IMAGE_WINDOW, ...list];
-    const same = (a?: Preset, b?: Preset) =>
-      !!a && !!b && a.name === b.name && a.window?.center === b.window?.center && a.window?.width === b.window?.width;
-    // the same list again: nothing to draw
-    if (next.length === before.length && next.every((p, i) => same(p, before[i]))) return;
-    this.presets = next;
-    for (const cell of this.cells) {
-      if (cell.kind === "3d" || cell.kind === "video") continue;
-      cell.presetSelect.replaceChildren(
-        ...this.presets.map((p, j) => Object.assign(document.createElement("option"), { value: String(j), textContent: p.name })),
-      );
-      if (cell.preset >= 0 && !same(before[cell.preset], this.presets[cell.preset])) cell.preset = -1;
-      cell.presetSelect.value = cell.preset >= 0 ? String(cell.preset) : "";
-    }
+  /** The window presets the server keeps, read or changed: each image offers those that fit it
+   * (lib/window-presets.ts). */
+  setPresets(lists: PresetLists | undefined) {
+    this.presets = lists;
+    for (const cell of this.cells) this.offer(cell);
     this.emit();
+  }
+  /** Fills an image's preset menu for what it shows. One shown in a preset that is gone keeps
+   * its window, as one of none. */
+  private offer(cell: Cell) {
+    if (cell.kind === "3d" || cell.kind === "video") return;
+    const slots = cell.data?.slots ?? [];
+    const next = slots.length ? presetMenu(this.presets, slots[Math.min(cell.index, slots.length - 1)].meta) : [IMAGE_WINDOW];
+    if (cell.preset > 0) {
+      cell.preset = next.findIndex((p) => samePreset(p, cell.presets[cell.preset]));
+      if (cell.preset < 0) cell.presetRange = null;
+    }
+    // the same menu again: nothing to draw
+    if (next.length !== cell.presets.length || !next.every((p, i) => samePreset(p, cell.presets[i])))
+      cell.presetSelect.replaceChildren(...next.map((p, j) => Object.assign(document.createElement("option"), { value: String(j), textContent: p.name })));
+    cell.presets = next;
+    cell.presetSelect.value = cell.preset >= 0 ? String(cell.preset) : "";
+  }
+  /** Values of what a viewport shows, some 100,000 of them, spread over it: the image on screen,
+   * or for a plane of a volume the slices of it that are loaded. */
+  private valuesOn(cell: Cell): Float64Array {
+    const images: Types.IImage[] =
+      cell.kind === "stack"
+        ? [(cell.viewport as Types.IStackViewport).getCornerstoneImage()].filter(Boolean)
+        : (cell.data?.slots ?? []).map((s) => cache.getImage(s.imageId)).filter((x): x is Types.IImage => !!x);
+    // 24 slices tell a volume's values as well as every one
+    const taken = images.filter((_, i) => i % Math.ceil(images.length / 24) === 0);
+    const each = 100_000 / Math.max(1, taken.length);
+    const out: number[] = [];
+    for (const image of taken) {
+      const values = image.getPixelData();
+      // values as the window takes them: after the modality rescale, which the loader applies
+      const [slope, intercept] = image.isPreScaled ? [1, 0] : [image.slope ?? 1, image.intercept ?? 0];
+      // pixels that fill the image where nothing was measured (PS3.3 C.7.5.1.1.2)
+      const meta = cell.data?.slots.find((s) => s.imageId === image.imageId)?.meta;
+      const padding = meta?.["00280120"]?.Value?.[0];
+      const fill = padding == null ? NaN : Number(padding) * num(meta, "00281053", 1) + num(meta, "00281052", 0);
+      const step = Math.max(1, Math.floor(values.length / each));
+      for (let i = 0; i < values.length; i += step) {
+        const v = values[i] * slope + intercept;
+        if (Number.isFinite(v) && v !== fill) out.push(v);
+      }
+    }
+    return Float64Array.from(out);
   }
   /** The active image's window as it is now, rounded; null when it has none. */
   currentWindow(cell = this.active()): { width: number; center: number } | null {

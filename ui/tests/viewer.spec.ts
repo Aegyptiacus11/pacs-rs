@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test, expect, FIRST_IMAGE } from "./pacs";
 
@@ -118,16 +119,20 @@ test("a browser whose WebGL image never reaches the page is noticed, and read ba
   await expect.poll(() => page.evaluate(() => localStorage.getItem("pacs-rs-rendering-mode")), { timeout: 15_000 }).toBe("readback");
 });
 
-test("the window menu offers the image's own, the server's defaults and one's own, and saves the window shown", async ({ page, pacs }) => {
-  pacs.on("GET", "/ui/api/window-presets", () => ({
-    json: {
-      defaults: [
-        { id: "d1", label: "Soft tissue", width: 400, center: 40 },
-        { id: "d2", label: "Liver", width: 160, center: 60 },
-      ],
-      mine: [{ id: "m1", label: "Portal", width: 350, center: 90 }],
-    },
-  }));
+// for a CT, an MR, and every modality
+const PRESETS = {
+  defaults: [
+    { id: "d1", label: "Liver", modality: "CT", width: 160, center: 60 },
+    { id: "d2", label: "T1 prostate", modality: "MR", width: 900, center: 450 },
+  ],
+  mine: [
+    { id: "m1", label: "Portal", modality: "CT", width: 350, center: 90 },
+    { id: "m2", label: "Wide", modality: null, width: 3000, center: 1500 },
+  ],
+};
+
+test("an MR is offered its own window, automatic ones and the presets that fit it, not a CT's", async ({ page, pacs }) => {
+  pacs.on("GET", "/ui/api/window-presets", () => ({ json: PRESETS }));
   let body: any = null;
   // without a login the server's list is the one saved to
   pacs.on("POST", "/ui/api/window-presets/defaults", (route) => {
@@ -137,23 +142,86 @@ test("the window menu offers the image's own, the server's defaults and one's ow
   await page.goto(VIEW);
   const corner = page.locator(".ov-bl").first();
   await expect(corner).toContainText("W 1860  L 1070", FIRST_IMAGE);
-  // 4: the image's own, then the two defaults, then one's own
-  await page.keyboard.press("4");
-  await expect(corner).toContainText("W 350  L 90");
-  await page.keyboard.press("3");
-  await expect(corner).toContainText("W 160  L 60");
+  await expect(page.getByLabel("Window preset", { exact: true }).first().getByRole("option")).toHaveText(["Default", "Auto", "Auto, high contrast", "Full range", "T1 prostate", "Wide"]);
+
+  // the automatic ones come from the image: the higher the contrast, the narrower
+  const width = async () => Number(/W (\d+)/.exec((await corner.textContent())!)![1]);
+  const widths: number[] = [];
+  for (const key of ["3", "2", "4"]) {
+    const before = await corner.textContent();
+    await page.keyboard.press(key);
+    await expect(corner).not.toHaveText(before!);
+    widths.push(await width());
+  }
+  expect(widths[0]).toBeGreaterThan(1);
+  expect(widths[0]).toBeLessThan(widths[1]);
+  expect(widths[1]).toBeLessThan(widths[2]);
+  // the menu says which one the image is in
+  await expect(page.getByLabel("Window preset", { exact: true }).first()).toHaveValue("3");
+  await page.keyboard.press("5");
+  await expect(corner).toContainText("W 900  L 450");
 
   await page.getByRole("button", { name: "Window presets" }).click();
   const menu = page.getByRole("menu");
+  await expect(menu).toContainText("Window presets for MR");
   await expect(menu).toContainText("Server defaults");
   await expect(menu).toContainText("Mine");
-  await expect(menu.getByRole("menuitem", { name: /Portal/ })).toContainText("350/90");
+  await expect(menu.getByRole("menuitem", { name: /Liver|Portal/ })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /T1 prostate/ })).toContainText("900/450");
   await menu.getByRole("menuitem", { name: "Save current window…" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Width 160, level 60");
-  await dialog.getByLabel("Preset name").fill("My liver");
+  await expect(dialog).toContainText("Width 900, level 450");
+  await dialog.getByLabel("Preset name").fill("My T1");
+  // for the modality on screen unless told otherwise
+  await expect(dialog.getByRole("checkbox", { name: /Only for MR/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  expect(body).toEqual({ label: "My liver", width: 160, center: 60 });
+  expect(body).toEqual({ label: "My T1", modality: "MR", width: 900, center: 450 });
+
+  await page.getByRole("button", { name: "Window presets" }).click();
+  await page.getByRole("menuitem", { name: "Save current window…" }).click();
+  await dialog.getByLabel("Preset name").fill("Anywhere");
+  await dialog.getByRole("checkbox", { name: /Only for MR/ }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  expect(body.modality).toBeNull();
+});
+
+/** The recorded images with their metadata changed. */
+async function altered(page: import("@playwright/test").Page, change: (meta: any) => void) {
+  await page.route("**/dicom-web/studies/*/series/*/metadata", async (route) => {
+    const har = JSON.parse(readFileSync(HAR, "utf8"));
+    const entry = har.log.entries.find((e: any) => new URL(e.request.url).pathname === new URL(route.request().url()).pathname);
+    const list = JSON.parse(entry.response.content.text);
+    list.forEach(change);
+    await route.fulfill({ json: list });
+  });
+}
+
+test("a CT is offered the presets of a CT, and no automatic window", async ({ page, pacs }) => {
+  pacs.on("GET", "/ui/api/window-presets", () => ({ json: PRESETS }));
+  await altered(page, (meta) => (meta["00080060"] = { vr: "CS", Value: ["CT"] }));
+  await page.goto(VIEW);
+  await expect(page.locator(".ov-bl").first()).toContainText("W 1860  L 1070", FIRST_IMAGE);
+  await expect(page.getByLabel("Window preset", { exact: true }).first().getByRole("option")).toHaveText(["Default", "Liver", "Portal", "Wide"]);
+  await page.keyboard.press("2");
+  await expect(page.locator(".ov-bl").first()).toContainText("W 160  L 60");
+  // past the menu's end: nothing
+  await page.keyboard.press("9");
+  await expect(page.locator(".ov-bl").first()).toContainText("W 160  L 60");
+});
+
+test("the other windows of a file are offered by their names; a width it must not give is not", async ({ page }) => {
+  await altered(page, (meta) => {
+    meta["00281050"] = { vr: "DS", Value: [1070, 600, 40, 800] };
+    meta["00281051"] = { vr: "DS", Value: [1860, 1200, 0, 1600] };
+    meta["00281055"] = { vr: "LO", Value: ["WINDOW1", "Soft"] };
+  });
+  await page.goto(VIEW);
+  const corner = page.locator(".ov-bl").first();
+  await expect(corner).toContainText("W 1860  L 1070", FIRST_IMAGE);
+  await expect(page.getByLabel("Window preset", { exact: true }).first().getByRole("option")).toHaveText(["Default", "Soft", "File window 4", "Auto", "Auto, high contrast", "Full range"]);
+  await page.keyboard.press("2");
+  await expect(corner).toContainText("W 1200  L 600");
 });
 

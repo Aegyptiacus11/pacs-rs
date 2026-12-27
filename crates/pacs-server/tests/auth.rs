@@ -2036,6 +2036,8 @@ async fn window_presets_are_each_users_and_the_defaults_an_administrators() {
     .await;
     assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
     assert_eq!(made.body["label"], "Portal");
+    // of no modality said: for every one
+    assert_eq!(made.body["modality"], Value::Null);
     let id = made.body["id"].as_str().unwrap().to_owned();
     let theirs = list(reader).await.body;
     assert_eq!(theirs["defaults"].as_array().unwrap().len(), 5);
@@ -2163,6 +2165,9 @@ async fn bad_window_presets_are_refused() {
         json!({"label": "A", "width": 400}),
         json!({"label": "A", "width": "400", "center": 40}),
         json!({"label": "A", "width": 400, "center": 40, "extra": 1}),
+        json!({"label": "A", "modality": "", "width": 400, "center": 40}),
+        json!({"label": "A", "modality": "ct", "width": 400, "center": 40}),
+        json!({"label": "A", "modality": "A_MODALITY_TOO_LONG", "width": 400, "center": 40}),
     ] {
         let got = post(
             &app,
@@ -2174,7 +2179,7 @@ async fn bad_window_presets_are_refused() {
         assert_eq!(got.status, StatusCode::BAD_REQUEST, "{body}: {}", got.body);
     }
     // a name twice in a list, whatever its case
-    let liver = json!({"label": "liver", "width": 150, "center": 30});
+    let liver = json!({"label": "liver", "modality": "CT", "width": 150, "center": 30});
     let got = post(
         &app,
         "/ui/api/window-presets/defaults",
@@ -2189,6 +2194,11 @@ async fn bad_window_presets_are_refused() {
             .status,
         StatusCode::CREATED
     );
+    // nor is it the CT's name on an MR
+    let mr = json!({"label": "Liver", "modality": "MR", "width": 900, "center": 450});
+    let got = post(&app, "/ui/api/window-presets/defaults", Some(&admin), mr).await;
+    assert_eq!(got.status, StatusCode::CREATED, "{}", got.body);
+    assert_eq!(got.body["modality"], "MR");
     // a list that is neither
     assert_eq!(
         post(

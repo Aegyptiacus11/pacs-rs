@@ -120,10 +120,10 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   table read-only. *Tools*, for an administrator: the [programs that connect without a
   person](login.md#tools), adding one (its secret is shown once), changing its role, the studies it sees and
   removing it. *Window
-  presets*: one's own (a name, a width and a level), added, changed, put in order and removed,
+  presets*: one's own (a name, the modality it is for or every one, a width and a level), added, changed, put in order and removed,
   which only their owner sees; and the server's defaults, which everyone sees first and who
   manages users keeps (anyone, without a login, when they are the only list). A new server's
-  defaults are soft tissue, liver, lung, bone and brain. *Your account*:
+  defaults are soft tissue, liver, lung, bone and brain, for a CT. They are listed by modality. *Your account*:
   the login, the role, changing the password, signing out. *About this server*: its version
   and the addresses a viewer or a script connects to. Without a login only the window presets
   and the last of these are there.
@@ -131,9 +131,13 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
 - **Upload**: a dialog with a drop zone, or files and folders dropped anywhere; each file goes
   to `POST /instances` and is counted as new, already stored or skipped.
 - **Viewer**: full screen and dark, laid out like a reading workstation. A toolbar of labelled
-  tools: window/level with presets (the image's own window, then the server's defaults, then
-  one's own; keys 1 to 9 for the first nine; *Save current window* keeps the window shown as
-  one's own, or as a default without a login) and invert, scroll (a drag through the images; the wheel always does), pan, zoom, a magnifying glass (held over a spot, 1.5 to 8 times with the wheel), measurements
+  tools: window/level with the presets that fit the image on screen (keys 1 to 9 for the first nine):
+  its own window; unless it is a CT, whose values are Hounsfield units, the other windows its file
+  gives, by their names, and three worked out from the values on screen, as an MR's or a
+  radiograph's have no fixed scale (*Auto*, from the 1st to the 99th percentile, *Auto, high
+  contrast*, from the 5th to the 95th, and *Full range*); then the server's defaults and one's
+  own that are for its modality or for every one. *Save current window* keeps the window shown,
+  for that modality unless told otherwise, as one's own, or as a default without a login. Beside it, invert, scroll (a drag through the images; the wheel always does), pan, zoom, a magnifying glass (held over a spot, 1.5 to 8 times with the wheel), measurements
   in one button that takes up the last one chosen, its menu holding them all (length, angle,
   Cobb angle, bidirectional, elliptical and rectangle ROI, pixel value, an arrow with a label
   asked as it is drawn, each with its key) and
@@ -223,9 +227,10 @@ at most 1000 protocols), `DELETE` removes one. They are the interface's own docu
 received in the index's `ui_protocols` table.
 
 The window presets are at `/ui/api/window-presets`: `GET` gives `{"defaults": [...], "mine":
-[...]}`, each `{"id", "label", "width", "center"}`. Under `/defaults` and `/mine`, `POST` adds
-one (`{"label", "width", "center"}`: a name of 1 to 64 characters, once in its list whatever
-its case; a width of 1 or more), `PUT /{id}` changes one, `DELETE /{id}` removes one and
+[...]}`, each `{"id", "label", "modality", "width", "center"}`, the modality a code such as `CT`,
+null for every one. Under `/defaults` and `/mine`, `POST` adds
+one (`{"label", "modality", "width", "center"}`: a name of 1 to 64 characters, once in its list for
+each modality whatever its case; every modality when it is left out; a width of 1 or more), `PUT /{id}` changes one, `DELETE /{id}` removes one and
 `PUT /order` (`{"ids": [...]}`, each of the list once) puts the list in order; at most 50 a
 list. Anyone signed in keeps their own; the defaults need the `users` permission. They are
 kept in the index's `ui_window_presets` table.

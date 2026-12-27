@@ -1,7 +1,8 @@
 //! `/ui/api/window-presets`: the viewer's window presets, kept in the index. `GET` gives the
 //! server's defaults and the caller's own, `{"defaults": [...], "mine": [...]}`, each preset
-//! `{"id", "label", "width", "center"}`. Under `/defaults` and `/mine`: `POST` adds one
-//! (`{"label", "width", "center"}`, at the end), `PUT /{id}` changes one, `DELETE /{id}` removes
+//! `{"id", "label", "modality", "width", "center"}`, `modality` the one it is for (`CT`) or null
+//! for every one. Under `/defaults` and `/mine`: `POST` adds one
+//! (`{"label", "width", "center"}` and a `modality`, every one when left out, at the end), `PUT /{id}` changes one, `DELETE /{id}` removes
 //! one, and `PUT /order` (`{"ids": [...]}`) puts the list in order. Part of the web interface:
 //! off with it (`PACS_UI=false`).
 //!
@@ -67,13 +68,15 @@ fn failed(what: &str, e: Error) -> Response {
 }
 
 fn shown(p: &StoredWindowPreset) -> Value {
-    json!({ "id": p.id, "label": p.label, "width": p.width, "center": p.center })
+    json!({ "id": p.id, "label": p.label, "modality": p.modality, "width": p.width, "center": p.center })
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Written {
     label: String,
+    #[serde(default)]
+    modality: Option<String>,
     width: f64,
     center: f64,
 }
@@ -94,7 +97,23 @@ impl Written {
         if !(self.center.is_finite() && self.center.abs() <= MAX_CENTER) {
             return Err("A preset's level is -1000000 to 1000000");
         }
-        Ok(Self { label, ..self })
+        // a code of Modality (0008,0060): a Code String (PS3.5 6.2), of the characters the
+        // defined terms use
+        let modality = self.modality.map(|m| m.trim().to_owned());
+        if modality.as_deref().is_some_and(|m| {
+            m.is_empty()
+                || m.len() > 16
+                || !m
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        }) {
+            return Err("A preset's modality is a code such as CT, or null for every one");
+        }
+        Ok(Self {
+            label,
+            modality,
+            ..self
+        })
     }
 }
 
@@ -155,7 +174,7 @@ fn written(
     let Json(body) = body.map_err(|e| {
         refused(
             StatusCode::BAD_REQUEST,
-            &format!("A preset is {{\"label\", \"width\", \"center\"}}: {e}"),
+            &format!("A preset is {{\"label\", \"modality\", \"width\", \"center\"}}: {e}"),
         )
     })?;
     body.checked()
@@ -184,6 +203,7 @@ async fn add(
         id,
         owner,
         label: body.label,
+        modality: body.modality,
         width: body.width,
         center: body.center,
     };
@@ -211,6 +231,7 @@ async fn change(
         id,
         owner,
         label: body.label,
+        modality: body.modality,
         width: body.width,
         center: body.center,
     };

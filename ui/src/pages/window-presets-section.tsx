@@ -2,7 +2,7 @@
 // an administrator keeps (without a login, anyone). The viewer's window menu offers the
 // image's own window, then the defaults, then one's own, in the order kept here.
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -23,8 +23,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { authOn, may, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { IMAGING_MODALITIES } from "@/lib/modalities";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   addPreset,
+  byModality,
   changePreset,
   LIMITS,
   moved,
@@ -33,9 +36,17 @@ import {
   removePreset,
   useRefreshPresets,
   useWindowPresets,
+  type PresetWrite,
   type Scope,
   type StoredPreset,
 } from "@/lib/window-presets";
+
+const EVERY = "every";
+const modalityName = (code: string | null) => {
+  if (code === null) return "Every modality";
+  const name = IMAGING_MODALITIES.find(([c]) => c === code)?.[1];
+  return name ? `${code} · ${name}` : code;
+};
 
 export function WindowPresetsSection() {
   const { user } = useSession();
@@ -102,7 +113,6 @@ function PresetList({
   const [removing, setRemoving] = useState<StoredPreset | null>(null);
   const [busy, setBusy] = useState(false);
   const list = presets ?? [];
-  const ids = list.map((p) => p.id);
 
   async function run(action: () => Promise<unknown>, done: string | null, failed: string) {
     setBusy(true);
@@ -152,30 +162,39 @@ function PresetList({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.map((p, i) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="font-medium">{p.label}</TableCell>
-                    <TableCell className="text-right tabular-nums">{p.width}</TableCell>
-                    <TableCell className="text-right tabular-nums">{p.center}</TableCell>
-                    {editable && (
-                      <TableCell>
-                        <div className="flex justify-end gap-0.5">
-                          <Act label="Move up" disabled={busy || i === 0} onClick={() => run(() => orderPresets(scope, moved(ids, i, -1)), null, "The order was not saved")}>
-                            <ArrowUp />
-                          </Act>
-                          <Act label="Move down" disabled={busy || i === list.length - 1} onClick={() => run(() => orderPresets(scope, moved(ids, i, 1)), null, "The order was not saved")}>
-                            <ArrowDown />
-                          </Act>
-                          <Act label="Change" onClick={() => setEditing(p)}>
-                            <Pencil />
-                          </Act>
-                          <Act label="Remove" onClick={() => setRemoving(p)}>
-                            <Trash2 />
-                          </Act>
-                        </div>
-                      </TableCell>
-                    )}
-                  </TableRow>
+                {byModality(list).map(({ modality, presets: those }) => (
+                  <Fragment key={modality ?? ""}>
+                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                      <TableHead scope="rowgroup" colSpan={editable ? 4 : 3} className="h-8 text-xs font-medium text-muted-foreground">
+                        {modalityName(modality)}
+                      </TableHead>
+                    </TableRow>
+                    {those.map((p, i) => (
+                      <TableRow key={p.id}>
+                        <TableCell className="font-medium">{p.label}</TableCell>
+                        <TableCell className="text-right tabular-nums">{p.width}</TableCell>
+                        <TableCell className="text-right tabular-nums">{p.center}</TableCell>
+                        {editable && (
+                          <TableCell>
+                            <div className="flex justify-end gap-0.5">
+                              <Act label="Move up" disabled={busy || i === 0} onClick={() => run(() => orderPresets(scope, moved(list, p.id, -1)), null, "The order was not saved")}>
+                                <ArrowUp />
+                              </Act>
+                              <Act label="Move down" disabled={busy || i === those.length - 1} onClick={() => run(() => orderPresets(scope, moved(list, p.id, 1)), null, "The order was not saved")}>
+                                <ArrowDown />
+                              </Act>
+                              <Act label="Change" onClick={() => setEditing(p)}>
+                                <Pencil />
+                              </Act>
+                              <Act label="Remove" onClick={() => setRemoving(p)}>
+                                <Trash2 />
+                              </Act>
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
@@ -234,9 +253,10 @@ function PresetDialog({
   title: string;
   busy: boolean;
   onClose: () => void;
-  onSave: (value: { label: string; width: number; center: number }) => void;
+  onSave: (value: PresetWrite) => void;
 }) {
   const [label, setLabel] = useState("");
+  const [modality, setModality] = useState<string | null>("CT");
   const [width, setWidth] = useState("");
   const [center, setCenter] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -244,14 +264,18 @@ function PresetDialog({
     if (editing === null) return;
     const p = editing === "new" ? null : editing;
     setLabel(p?.label ?? "");
+    setModality(p ? p.modality : "CT");
     setWidth(p ? String(p.width) : "");
     setCenter(p ? String(p.center) : "");
     setError(null);
   }, [editing]);
 
+  // one the list does not name keeps its own
+  const codes = [...new Set([...IMAGING_MODALITIES.map(([code]) => code), ...(modality ? [modality] : [])])];
+
   function submit(e: FormEvent) {
     e.preventDefault();
-    const read = readPreset({ label, width, center });
+    const read = readPreset({ label, modality, width, center });
     if (!read.ok) return setError(read.error);
     setError(null);
     onSave(read.value);
@@ -263,11 +287,27 @@ function PresetDialog({
         <form onSubmit={submit} className="grid gap-4" noValidate>
           <DialogHeader>
             <DialogTitle>{editing === "new" ? "Add a preset" : "Change the preset"}</DialogTitle>
-            <DialogDescription>{title}. Width and level are in the image's values: Hounsfield units for a CT.</DialogDescription>
+            <DialogDescription>{title}. Width and level are in the image's values: Hounsfield units for a CT. Those of an MR change with the scanner and the sequence, so the viewer offers it automatic windows besides.</DialogDescription>
           </DialogHeader>
           <label className="grid gap-1.5 text-sm">
             Name
             <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={LIMITS.label} autoFocus />
+          </label>
+          <label className="grid gap-1.5 text-sm">
+            For
+            <Select value={modality ?? EVERY} onValueChange={(v) => setModality(v === EVERY ? null : v)}>
+              <SelectTrigger className="w-full" aria-label="For">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={EVERY}>Every modality</SelectItem>
+                {codes.map((code) => (
+                  <SelectItem key={code} value={code}>
+                    {modalityName(code)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1.5 text-sm">

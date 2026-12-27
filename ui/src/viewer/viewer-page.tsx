@@ -74,10 +74,11 @@ import { Logo } from "@/components/app-header";
 import { api } from "@/lib/api";
 import { DownloadLink } from "@/components/download-link";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { tagRows } from "@/lib/dicom-tags";
 import { href } from "@/lib/route";
 import { authOn, useSession } from "@/lib/session";
-import { addPreset, presetMenu, useRefreshPresets, useWindowPresets } from "@/lib/window-presets";
+import { addPreset, useRefreshPresets, useWindowPresets } from "@/lib/window-presets";
 import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { initCornerstone, LAYOUTS, renderingMode, setRenderingMode, Viewer, type ToolName, type ViewerState } from "@/viewer/controller";
@@ -119,7 +120,7 @@ const SHORTCUTS: [string, string][] = [
   ["H, V", "Flip horizontal, vertical"],
   ["I", "Invert"],
   ["0", "Reset the view"],
-  ["1 – 9", "Window presets: the image's own, then the first eight"],
+  ["1 – 9", "Window presets: the first nine this image offers"],
   ["N", "New view"],
   ["X", "3 planes (axial, sagittal, coronal) on or off"],
   ["S", "Sync: scroll the viewports together"],
@@ -342,23 +343,20 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
 
   // the window presets the server keeps: its defaults, then one's own
   const presetLists = useWindowPresets();
-  const presets = useMemo(() => presetMenu(presetLists.data), [presetLists.data]);
-  const presetCount = useRef(presets.length);
-  presetCount.current = presets.length;
   useEffect(() => {
-    if (state) viewer.current?.setPresets(presets);
-  }, [presets, !!state]);
+    if (state) viewer.current?.setPresets(presetLists.data);
+  }, [presetLists.data, !!state]);
   const { user } = useSession();
   // one's own needs a login to own it; without one, the server's are anyone's
   const saveScope = authOn ? (user ? "mine" : null) : "defaults";
   const refreshPresets = useRefreshPresets();
-  const [naming, setNaming] = useState<{ width: number; center: number; label: string } | null>(null);
+  const [naming, setNaming] = useState<{ width: number; center: number; label: string; modality: string | null; shown: string | null } | null>(null);
   const [savingPreset, setSavingPreset] = useState(false);
   async function savePreset() {
     if (!naming || !saveScope || !naming.label.trim()) return;
     setSavingPreset(true);
     try {
-      await addPreset(saveScope, { label: naming.label.trim(), width: naming.width, center: naming.center });
+      await addPreset(saveScope, { label: naming.label.trim(), modality: naming.modality, width: naming.width, center: naming.center });
       toast.success(`Saved preset "${naming.label.trim()}"`);
       setNaming(null);
       await refreshPresets();
@@ -390,7 +388,7 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
       else if (e.key === "Delete" && e.shiftKey) clearMeasurements();
       else if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
       else if (tool[e.key]) v.useTool(tool[e.key]);
-      else if (e.key >= "1" && e.key <= "9" && Number(e.key) <= presetCount.current) v.setPreset(Number(e.key) - 1);
+      else if (e.key >= "1" && e.key <= "9") v.setPreset(Number(e.key) - 1);
       else if (e.key === "i") v.toggleInvert();
       else if (e.key === "r") v.rotate(90);
       else if (e.key === "R") v.rotate(-90);
@@ -486,9 +484,9 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
         {s && v && (
           <>
             <ToolMenu label="Window" menuLabel="Window presets" Icon={Contrast} shortcut="W" active={s.tool === "windowLevel"} onClick={() => v.useTool("windowLevel")}>
-              <DropdownMenuLabel>Window presets</DropdownMenuLabel>
-              {presets.map((p, i) => (
-                <PresetItem key={`${p.group}:${p.name}`} heading={p.group !== presets[i - 1]?.group ? p.group : null}>
+              <DropdownMenuLabel>Window presets{s.meta?.["00080060"]?.Value?.[0] ? ` for ${s.meta["00080060"].Value[0]}` : ""}</DropdownMenuLabel>
+              {s.presets.map((p, i) => (
+                <PresetItem key={`${p.group}:${p.name}`} heading={p.group !== s.presets[i - 1]?.group ? p.group : null}>
                   <DropdownMenuItem onSelect={() => v.setPreset(i)}>
                     <Check className={cn(s.preset !== i && "opacity-0")} />
                     {p.name}
@@ -502,7 +500,8 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
                 <DropdownMenuItem
                   onSelect={() => {
                     const w = v.currentWindow();
-                    if (w) setNaming({ ...w, label: "" });
+                    const shown = String(s.meta?.["00080060"]?.Value?.[0] ?? "").trim() || null;
+                    if (w) setNaming({ ...w, label: "", modality: shown, shown });
                     else toast("This image has no window to save");
                   }}
                 >
@@ -842,6 +841,15 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
               value={naming?.label ?? ""}
               onChange={(e) => setNaming((n) => (n ? { ...n, label: e.target.value } : n))}
             />
+            {naming?.shown && (
+              <label className="flex items-start gap-2.5 text-sm">
+                <Checkbox checked={naming.modality !== null} onCheckedChange={(on) => setNaming((n) => (n ? { ...n, modality: on ? n.shown : null } : n))} className="mt-0.5" />
+                <span>
+                  Only for {naming.shown}
+                  <span className="block text-xs text-muted-foreground">Unticked, every modality offers it.</span>
+                </span>
+              </label>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setNaming(null)}>
                 Cancel
