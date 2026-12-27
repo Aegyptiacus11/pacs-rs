@@ -475,6 +475,8 @@ export class Viewer {
   private annotationsIn = new Set<string>();
   private closed = false;
   private saves = new Map<string, ReturnType<typeof setTimeout>>();
+  // arrows whose label is being asked: not measurements yet, Cancel may still drop them
+  private unlabelled = new Set<string>();
   /** Called once when measurements could not be saved. */
   onSaveFailed: ((message: string) => void) | null = null;
   private saveFailed = false;
@@ -637,8 +639,15 @@ export class Viewer {
         else if (tool === ArrowAnnotateTool)
           group.addTool(tool.toolName, {
             // the label is asked in the page, not with the browser's prompt; an arrow given no
-            // words keeps a blank one, Cancel drops it
-            getTextCallback: (done: (text: string | null) => void) => this.askText("").then((t) => done(t === null ? null : t || " ")),
+            // words keeps a blank one, Cancel drops it; until then it is not saved
+            getTextCallback: (done: (text: string | null) => void) => {
+              const drawn = group.getToolInstance(tool.toolName)?.editData?.annotation?.annotationUID;
+              if (drawn) this.unlabelled.add(drawn);
+              return this.askText("").then((t) => {
+                if (drawn) this.unlabelled.delete(drawn);
+                done(t === null ? null : t || " ");
+              });
+            },
             changeTextCallback: (a: any, _: unknown, done: (text: string | null) => void) =>
               this.askText(a?.data?.label?.trim() ?? "").then((t) => t !== null && done(t || " ")),
           });
@@ -760,7 +769,7 @@ export class Viewer {
       if (this.closed || !this.annotationsIn.has(study)) return;
     }
     // read now, not after a wait: once the viewer is closed the next one clears them
-    const list = annotation.state.getAllAnnotations().filter((a: any) => this.studyOf(a) === study);
+    const list = annotation.state.getAllAnnotations().filter((a: any) => this.studyOf(a) === study && !this.unlabelled.has(a.annotationUID));
     try {
       await saveAnnotations(study, list);
     } catch (e: any) {
