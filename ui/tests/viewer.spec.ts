@@ -21,7 +21,7 @@ test("an image that names VOI LUT Function LINEAR is drawn with its own window",
   await page.goto(VIEW);
   // slice 6 of 10, opened in the middle: its Window Center 1070 and Width 1860
   const corner = page.locator(".ov-bl").first();
-  await expect(corner).toContainText("Image 6 / 10");
+  await expect(corner).toContainText("Image 6 / 10", FIRST_IMAGE);
   await expect(corner).toContainText("W 1860  L 1070", FIRST_IMAGE);
 });
 
