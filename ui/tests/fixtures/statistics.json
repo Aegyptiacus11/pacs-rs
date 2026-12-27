@@ -1,0 +1,72 @@
+{
+    "Patients": 3,
+    "Studies": 3,
+    "Series": 3,
+    "Instances": 5,
+    "Bytes": 462862,
+    "Sexes": [
+        [
+            "",
+            1
+        ],
+        [
+            "F",
+            1
+        ],
+        [
+            "O",
+            1
+        ]
+    ],
+    "Ages": [
+        [
+            "",
+            3
+        ]
+    ],
+    "Years": [
+        [
+            "2004",
+            2
+        ],
+        [
+            "2026",
+            1
+        ]
+    ],
+    "Manufacturers": [
+        [
+            "",
+            1
+        ],
+        [
+            "GE MEDICAL SYSTEMS",
+            1
+        ],
+        [
+            "TOSHIBA_MEC",
+            1
+        ]
+    ],
+    "Modalities": [
+        {
+            "Modality": "CT",
+            "Studies": 2,
+            "Instances": 4,
+            "Bytes": 456768
+        },
+        {
+            "Modality": "MR",
+            "Studies": 1,
+            "Instances": 1,
+            "Bytes": 6094
+        }
+    ],
+    "Received": [
+        {
+            "Month": "2026-12",
+            "Instances": 5,
+            "Bytes": 462862
+        }
+    ]
+}
