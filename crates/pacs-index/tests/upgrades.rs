@@ -12,9 +12,10 @@ use pacs_index::{Index, StudyFilter};
 
 /// Every release published to ghcr.io, oldest first. After a release, its copy is made with
 /// `scripts/upgrade-fixtures.sh <version>` and the version added here.
-const RELEASES: [&str; 14] = [
+const RELEASES: [&str; 23] = [
     "0.5.2", "0.6.0", "0.7.0", "0.8.0", "0.8.1", "0.9.0", "0.10.0", "0.11.0", "0.12.0", "0.13.0",
-    "0.14.0", "0.15.0", "0.16.0", "0.17.0",
+    "0.14.0", "0.15.0", "0.16.0", "0.16.1", "0.16.2", "0.16.3", "0.17.0", "0.18.0", "0.19.0",
+    "0.20.0", "0.21.0", "0.21.1", "0.22.0",
 ];
 
 fn copies() -> PathBuf {
@@ -70,6 +71,13 @@ async fn reads_as_written(index: &Index, release: &str, first: bool) {
     // the tables later releases added are there and work
     assert_eq!(index.user_count().await.unwrap(), 0, "{release}");
     assert!(index.role("admin").await.unwrap().is_some(), "{release}");
+    // the viewer's five presets, there since 0.20.0, are a CT's whoever wrote them
+    let presets = index.window_presets(None).await.unwrap();
+    assert_eq!(presets.len(), 5, "{release}");
+    assert!(
+        presets.iter().all(|p| p.modality.as_deref() == Some("CT")),
+        "{release}: {presets:?}"
+    );
 }
 
 fn release_before(release: &str, than: &str) -> bool {
@@ -83,6 +91,13 @@ fn every_release_has_its_copies() {
         for kind in ["sqlite", "postgres.sql"] {
             let copy = copies().join(format!("{release}.{kind}"));
             assert!(copy.is_file(), "no copy {}", copy.display());
+        }
+    }
+    // and no copy is left out of the list, never opened
+    for file in std::fs::read_dir(copies()).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        if let Some(release) = name.strip_suffix(".sqlite") {
+            assert!(RELEASES.contains(&release), "{release} is not in RELEASES");
         }
     }
 }
