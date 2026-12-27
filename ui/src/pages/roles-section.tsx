@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
+import { PHONE, useMedia } from "@/lib/media";
 import { PERMISSIONS, useRoles, type Permission, type RoleInfo } from "@/lib/roles";
 import { may, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -116,6 +117,41 @@ export function RolesSection() {
     onError: (e) => toast.error(message(e, "The role was not removed.")),
   });
 
+  const phone = useMedia(PHONE);
+  const menu = (role: RoleInfo) =>
+    editable &&
+    !role.locked && (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-xs" aria-label={`Actions for the role ${role.name}`}>
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setRenaming(role)}>
+            <Pencil /> Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={() => remove.mutate(role)}>
+            <Trash2 /> Remove
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  const tick = (role: RoleInfo, { id, what }: (typeof PERMISSIONS)[number], className?: string) => (
+    <Checkbox
+      className={className}
+      checked={role.permissions.includes(id)}
+      disabled={!editable || role.locked}
+      aria-label={`${role.name}: ${what}`}
+      onCheckedChange={(on) =>
+        toggle.mutate({
+          role,
+          permissions: PERMISSIONS.map((p) => p.id).filter((p) => (p === id ? on === true : role.permissions.includes(p))),
+        })
+      }
+    />
+  );
+
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
@@ -139,6 +175,29 @@ export function RolesSection() {
           </div>
         ) : roles.isError ? (
           <p className="p-6 text-center text-sm text-destructive">{message(roles.error, "The roles could not be read.")}</p>
+        ) : phone ? (
+          // a column a role does not fit: a role after the other, each with its permissions
+          <ul className="divide-y">
+            {roles.data.map((role) => (
+              <li key={role.id} aria-label={role.name} className="px-4 py-3">
+                <div className="flex min-h-8 items-center gap-1.5 font-medium">
+                  {role.name}
+                  {role.locked && <Lock className="size-3 text-muted-foreground" aria-label="Always permits everything" />}
+                  {role.id === user?.role && <span className="text-xs font-normal text-selection">your role</span>}
+                  <span className="ml-auto">{menu(role)}</span>
+                </div>
+                {PERMISSIONS.map((permission) => (
+                  <label key={permission.id} className="flex items-center gap-4 py-2">
+                    <span className="min-w-0 flex-1 text-sm">
+                      {permission.what}
+                      <span className="block text-xs text-muted-foreground">{permission.detail}</span>
+                    </span>
+                    {tick(role, permission)}
+                  </label>
+                ))}
+              </li>
+            ))}
+          </ul>
         ) : (
           <Table>
             <TableHeader>
@@ -149,23 +208,7 @@ export function RolesSection() {
                     <span className="inline-flex items-center gap-1">
                       {role.name}
                       {role.locked && <Lock className="size-3 text-muted-foreground" aria-label="Always permits everything" />}
-                      {editable && !role.locked && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon-xs" aria-label={`Actions for the role ${role.name}`}>
-                              <Ellipsis />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => setRenaming(role)}>
-                              <Pencil /> Rename
-                            </DropdownMenuItem>
-                            <DropdownMenuItem variant="destructive" onSelect={() => remove.mutate(role)}>
-                              <Trash2 /> Remove
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
+                      {menu(role)}
                     </span>
                     {role.id === user?.role && <span className="block text-[10.5px] font-normal">your role</span>}
                   </TableHead>
@@ -173,31 +216,17 @@ export function RolesSection() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {PERMISSIONS.map(({ id, what, detail }) => (
-                <TableRow key={id}>
+              {PERMISSIONS.map((permission) => (
+                <TableRow key={permission.id}>
                   <TableCell className="whitespace-normal">
-                    <div className="font-medium">{what}</div>
-                    <div className="hidden text-xs text-muted-foreground sm:block">{detail}</div>
+                    <div className="font-medium">{permission.what}</div>
+                    <div className="text-xs text-muted-foreground">{permission.detail}</div>
                   </TableCell>
-                  {roles.data.map((role) => {
-                    const has = role.permissions.includes(id);
-                    return (
-                      <TableCell key={role.id} className={cn("px-2 text-center", role.id === user?.role && "bg-selection-soft/50")}>
-                        <Checkbox
-                          className="mx-auto"
-                          checked={has}
-                          disabled={!editable || role.locked}
-                          aria-label={`${role.name}: ${what}`}
-                          onCheckedChange={(on) =>
-                            toggle.mutate({
-                              role,
-                              permissions: PERMISSIONS.map((p) => p.id).filter((p) => (p === id ? on === true : role.permissions.includes(p))),
-                            })
-                          }
-                        />
-                      </TableCell>
-                    );
-                  })}
+                  {roles.data.map((role) => (
+                    <TableCell key={role.id} className={cn("px-2 text-center", role.id === user?.role && "bg-selection-soft/50")}>
+                      {tick(role, permission, "mx-auto")}
+                    </TableCell>
+                  ))}
                 </TableRow>
               ))}
             </TableBody>

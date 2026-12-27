@@ -58,7 +58,7 @@ export function StatisticsPage() {
   const nowhere = makers.find(([m]) => !m)?.[1] ?? 0;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col short:overflow-y-auto">
       <div className="px-4 pt-4 pb-3 md:px-6 md:pt-5">
         <h1 className="text-lg font-semibold tracking-tight">Statistics</h1>
         <p className="text-sm text-muted-foreground">{!s ? "What the archive is made of" : filtered ? `${plural(s.studies, "study", "studies")} match` : `Every study of the archive: ${s.studies.toLocaleString()}`}</p>
@@ -86,7 +86,7 @@ export function StatisticsPage() {
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto border-t">
+      <div className="min-h-0 flex-1 overflow-y-auto border-t short:flex-none short:overflow-visible">
         {statistics.isError && !s ? (
           <div role="alert" className="flex flex-col items-center px-6 py-20 text-center">
             <TriangleAlert className="mb-3 size-5 text-destructive" strokeWidth={1.75} />

@@ -206,12 +206,12 @@ function Status({ id }: { id: string }) {
       <div className="min-w-0 flex-1">
         <EchoState echo={echo} />
         {echo.isError && !echo.isFetching && (
-          <p className="max-w-2xl truncate text-xs text-muted-foreground" title={echo.error.message}>
+          <p className="max-w-2xl truncate text-xs max-lg:whitespace-normal text-muted-foreground" title={echo.error.message}>
             {echo.error.message}
           </p>
         )}
       </div>
-      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => echo.refetch()} disabled={echo.isFetching} aria-label={`Test the link to ${id}`}>
+      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground max-lg:-mr-2.5" onClick={() => echo.refetch()} disabled={echo.isFetching} aria-label={`Test the link to ${id}`}>
         <RefreshCw /> Test
       </Button>
     </div>
@@ -239,10 +239,10 @@ export function ConnectionsPage() {
 
   return (
     <TransfersFrame tab="connections">
-      <div className="grid h-full content-start items-start gap-6 overflow-y-auto p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid h-full content-start items-start gap-6 overflow-y-auto p-4 short:h-auto short:overflow-visible md:p-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <section aria-label="Connected archives" className="flex min-w-0 flex-col gap-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+            <div className="min-w-0 flex-1 basis-64">
               <h2 className="font-medium">Connected archives</h2>
               <p className="text-sm text-muted-foreground">Studies can be searched and brought in from each, and sent to those that take them.</p>
             </div>
@@ -258,7 +258,7 @@ export function ConnectionsPage() {
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border bg-card">
-              <Table aria-label="Connected archives">
+              <Table aria-label="Connected archives" className="stack-rows">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Name</TableHead>
@@ -300,18 +300,18 @@ export function ConnectionsPage() {
                           )}
                         </span>
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{r.aet}</TableCell>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell data-label="AE title" className="font-mono text-xs">{r.aet}</TableCell>
+                      <TableCell data-label="Address" className="font-mono text-xs max-lg:flex max-lg:items-center max-lg:gap-1">
                         <span className="flex items-center gap-1.5">
                           {r.host}:{r.port}
                           {r.tls && <ShieldCheck className="size-3.5 text-muted-foreground" aria-label="over TLS" />}
                         </span>
                       </TableCell>
-                      <TableCell className="text-sm">{r.mayReceive ? "Yes" : <span className="text-muted-foreground">No</span>}</TableCell>
+                      <TableCell data-label="Takes studies" className="text-sm max-lg:text-xs">{r.mayReceive ? "Yes" : <span className="text-muted-foreground">No</span>}</TableCell>
                       <TableCell>
                         <Status id={r.id} />
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="stack-end">
                         {!r.fixed && manages() && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>

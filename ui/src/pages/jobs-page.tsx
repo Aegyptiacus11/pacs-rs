@@ -93,7 +93,7 @@ export function JobsPage({ open }: { open: string | null }) {
   return (
     <TransfersFrame tab="history">
       <div className="flex h-full flex-col">
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 flex-1 overflow-auto short:flex-none short:overflow-visible">
           {jobs.isPending ? (
             <div className="space-y-3 px-6 py-5">
               {Array.from({ length: 5 }, (_, i) => (
@@ -119,7 +119,7 @@ export function JobsPage({ open }: { open: string | null }) {
               </p>
             </div>
           ) : (
-            <Table aria-label="History">
+            <Table aria-label="History" className="stack-rows">
               <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)]">
                 <TableRow className="border-0 hover:bg-transparent">
                   <TableHead className="pl-6 text-xs">Transfer</TableHead>
@@ -137,8 +137,8 @@ export function JobsPage({ open }: { open: string | null }) {
                   const kind = jobKind(job);
                   const Icon = kind === "Bring in" ? ArrowDownToLine : kind === "Send" ? ArrowUpFromLine : Undo2;
                   return (
-                    <TableRow key={job.ID} aria-current={job.ID === open ? "true" : undefined} className={cn("h-14", job.ID === open && "bg-selection-soft")}>
-                      <TableCell className="pl-6">
+                    <TableRow key={job.ID} aria-current={job.ID === open ? "true" : undefined} className={cn("lg:h-14", job.ID === open && "bg-selection-soft")}>
+                      <TableCell className="lg:pl-6">
                         <div className="flex items-center gap-2 font-medium">
                           <Icon className="size-4 text-muted-foreground" /> {kind}
                         </div>
@@ -147,26 +147,26 @@ export function JobsPage({ open }: { open: string | null }) {
                           {job.Restarts ? ` · taken up again ${plural(job.Restarts, "time")}` : ""}
                         </div>
                       </TableCell>
-                      <TableCell className="tabular text-muted-foreground">{when.format(job.StartedMs)}</TableCell>
+                      <TableCell data-label="Started" className="tabular text-muted-foreground max-lg:text-xs">{when.format(job.StartedMs)}</TableCell>
                       <TableCell>
                         <div className="font-medium">
                           <span className="font-normal text-muted-foreground">{kind === "Bring in" ? "from" : "to"}</span> {job.Remote}
                         </div>
                         {job.Project && <div className="text-xs text-muted-foreground">into project {job.Project}, de-identified</div>}
                       </TableCell>
-                      <TableCell className="tabular" title={job.StudyInstanceUIDs.join("\n")}>
+                      <TableCell className="tabular max-lg:flex max-lg:items-baseline max-lg:gap-2" title={job.StudyInstanceUIDs.join("\n")}>
                         <div>{plural(job.StudyInstanceUIDs.length, "study", "studies")}</div>
                         {job.PatientID && <div className="text-xs text-muted-foreground">Patient {job.PatientID}</div>}
                       </TableCell>
                       <TableCell>
                         <div className={cn("text-sm font-medium", STATE_STYLE[job.State])}>{STATE_NAME[job.State] ?? job.State}</div>
-                        {job.Error && <div className="max-w-72 truncate text-xs text-destructive" title={job.Error}>{job.Error}</div>}
+                        {job.Error && <div className="max-w-72 truncate text-xs text-destructive max-lg:max-w-none max-lg:whitespace-normal" title={job.Error}>{job.Error}</div>}
                       </TableCell>
                       <TableCell>
                         <Progress job={job} />
                       </TableCell>
-                      <TableCell className="tabular text-muted-foreground">{duration(job.ElapsedMs)}</TableCell>
-                      <TableCell className="pr-6 text-right">
+                      <TableCell data-label="Took" className="tabular text-muted-foreground max-lg:text-xs">{duration(job.ElapsedMs)}</TableCell>
+                      <TableCell className="stack-end text-right lg:pr-6">
                         {job.State === "Running" ? (
                           <Button variant="outline" size="sm" disabled={busy === job.ID} onClick={() => act(job, () => cancelJob(job.ID), ["Asked to stop", "What was moved by then stays."], "It could not be stopped")}>
                             {busy === job.ID ? <Loader2 className="animate-spin" /> : <Square />} Stop
