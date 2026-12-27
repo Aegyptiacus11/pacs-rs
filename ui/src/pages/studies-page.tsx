@@ -13,7 +13,7 @@ import {
   type RowSelectionState,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, Download, Ellipsis, Eye, FileStack, FilePlus, FileText, Loader2, MousePointerClick, Send, SlidersHorizontal, TriangleAlert, Search, Tag, Trash2, Upload, User, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns2, Copy, Download, Ellipsis, Eye, FileStack, FilePlus, FileText, Loader2, MousePointerClick, Send, SlidersHorizontal, TriangleAlert, Search, Tag, Trash2, Upload, User, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,9 +26,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { spanDates, spanName } from "@/components/date-filter";
 import { FacetedFilter } from "@/components/faceted-filter";
+import { DateFilter, useFilterChoices, type Span } from "@/components/study-filters";
 import { LabelEditor, LabelPicker, RowLabels } from "@/components/labels";
 import { addLabel, labelAll, removeLabel } from "@/lib/labels";
 import { addDocument, isDocument, notAPdf } from "@/lib/documents";
@@ -49,7 +52,6 @@ import {
   usePatientStudies,
   useRefreshStudies,
   useStudy,
-  useStudyFacets,
   useStudyPage,
   useStudySeries,
   useStudySummary,
@@ -60,28 +62,6 @@ import {
 } from "@/lib/studies";
 import { cn } from "@/lib/utils";
 import { afterDelete } from "@/lib/config";
-
-/** A custom range: ISO dates (yyyy-mm-dd) from the date fields, either end open. */
-type Span = { from: string; to: string };
-const key = (iso: string) => iso.replaceAll("-", "");
-function inSpan(date: string, { from, to }: Span) {
-  if (from && !(date && date >= key(from))) return false;
-  if (to && !(date && date <= key(to))) return false;
-  return true;
-}
-function spanLabel({ from, to }: Span) {
-  if (from && to) return from === to ? formatDate(key(from)) : `${formatDate(key(from))} – ${formatDate(key(to))}`;
-  return from ? `From ${formatDate(key(from))}` : `Until ${formatDate(key(to))}`;
-}
-
-// age at the study, in whole years: the bands the filter offers
-const AGES: [string, string, string, number, number][] = [
-  ["0-17", "0–17", "children", 0, 17],
-  ["18-39", "18–39", "", 18, 39],
-  ["40-64", "40–64", "", 40, 64],
-  ["65-", "65+", "", 65, Infinity],
-];
-const SEXES: Record<string, string> = { F: "Female", M: "Male", O: "Other" };
 
 // a study opens as its hanging protocol lays it out; a series, on its own
 function openStudy(id: string, seriesId?: string) {
@@ -108,12 +88,6 @@ function SortHeader({ column, children, className }: { column: any; children: Re
 
 // the table's columns, as the server sorts them
 const SORT_KEYS: Record<string, StudyQuery["sort"]> = { name: "patient", description: "description", modality: "modality", date: "date", series: "series", instances: "images" };
-const ymd = (d: Date) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-
-/** The dates a span keeps, `YYYYMMDD`, either end open. */
-function spanDates(span: Span): { from: string | null; to: string | null } {
-  return { from: span.from ? key(span.from) : null, to: span.to ? key(span.to) : null };
-}
 
 export function StudiesPage({ patient, open }: { patient: string | null; open: string | null }) {
   const refresh = useRefreshStudies();
@@ -172,7 +146,10 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
   const { pageIndex, pageSize } = pagination;
   const page = useStudyPage({ ...filters, sort: SORT_KEYS[sort.id] ?? "date", desc: sort.desc, offset: pageIndex * pageSize, limit: pageSize });
   const summary = useStudySummary(filters);
-  const choices = useStudyFacets(patient);
+  // what each filter can pick, with how many studies the others leave it
+  const facets = useFilterChoices(filters);
+  // the whole list, or the patient's, which the summary compares with
+  const everything = useStudySummary({ q: "", from: null, to: null, modalities: [], sexes: [], ages: [], labels: [], patient });
   const theirs = usePatientStudies(patient);
   const rows = page.data?.studies ?? [];
   const total = page.data?.total ?? 0;
@@ -183,29 +160,6 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
   const one = useStudy(current, current ? known.get(current) : undefined);
   const shown = (current && (known.get(current) ?? one.data)) || null;
   const owner = patient ? (theirs.data?.[0] ?? null) : null;
-
-  // what each filter can pick, with how many studies have it (over every study, or the patient's)
-  const facets = useMemo(() => {
-    const f = choices.data ?? { modalities: {}, sexes: {}, dates: {}, ages: {}, labels: {} };
-    const dates = Object.entries(f.dates);
-    const all = Object.values(f.sexes).reduce((n, c) => n + c, 0);
-    const extra = Object.keys(f.modalities).filter((m) => !IMAGING_MODALITIES.some(([c]) => c === m)).sort();
-    return {
-      all,
-      // every imaging modality, then whatever else the archive holds (SEG, SR, ...)
-      modalities: [...IMAGING_MODALITIES, ...extra.map((m) => [m, ""] as [string, string])].map(([m, name]) => ({ value: m, label: m, hint: name, count: f.modalities[m] ?? 0 })),
-      sexes: Object.entries(f.sexes).map(([x, n]) => ({ value: x, label: SEXES[x] ?? x, count: n })),
-      ages: AGES.map(([value, label, hint, lo, hi]) => ({
-        value,
-        label,
-        hint,
-        count: Object.entries(f.ages).reduce((n, [age, c]) => (Number(age) >= lo && Number(age) <= hi ? n + c : n), 0),
-      })),
-      labels: Object.entries(f.labels).map(([l, n]) => ({ value: l, label: l, count: n })),
-      dates: dates.map(([d]) => d),
-      count: (s: Span) => dates.filter(([d]) => inSpan(d, s)).reduce((n, [, c]) => n + c, 0),
-    };
-  }, [choices.data]);
 
   const columns = useMemo<ColumnDef<Study>[]>(
     () => [
@@ -305,6 +259,11 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
   });
 
   const selected = Object.keys(selection).filter((id) => selection[id]).map((id) => known.get(id)).filter((x): x is Study => !!x);
+  // two of one patient, the newest first: what the viewer sets side by side
+  const pair =
+    selected.length === 2 && selected[0].patient === selected[1].patient
+      ? [...selected].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+      : null;
   const dated = !!(span.from || span.to);
   const filtered = !!q || modalities.length > 0 || sexes.length > 0 || ages.length > 0 || labels.length > 0 || dated;
   const visible = table.getRowModel().rows;
@@ -391,7 +350,7 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
         {/* the filters in one row, right above what they filter: words, when, what, who */}
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3 md:px-6">
           <FilterBox value={typed} onChange={setTyped} placeholder="Name, ID, accession…" className="w-full min-w-0 sm:w-72" />
-          <DateFilter span={span} dates={facets.dates} count={facets.count} total={facets.all} onApply={setSpan} />
+          <DateFilter span={span} dates={facets.dates} count={facets.count} onApply={setSpan} />
           <FacetedFilter title="Modality" options={facets.modalities} selected={modalities} onChange={setModalities} />
           {/* only once some study has a label */}
           {(facets.labels.length > 0 || labels.length > 0) && <FacetedFilter title="Label" options={facets.labels} selected={labels} onChange={setLabels} />}
@@ -569,7 +528,7 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
               <div className="mb-4 grid size-11 place-items-center rounded-full border bg-card">
                 <FileStack className="size-5 text-muted-foreground" strokeWidth={1.75} />
               </div>
-              {facets.all === 0 && !patient ? (
+              {!filtered && !patient ? (
                 <>
                   <div className="font-medium">No studies yet</div>
                   {may("write") ? (
@@ -625,13 +584,13 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
         {shown ? (
           <StudyPane key={shown.id} study={shown} onPick={setCurrent} onClose={() => setCurrent(null)} onDelete={setPending} />
         ) : (
-          <ArchiveSummary summary={summary.data} scope={scope} total={facets.all} onPick={setCurrent} />
+          <ArchiveSummary summary={summary.data} scope={scope} total={everything.data?.studies ?? summary.data?.studies ?? 0} onPick={setCurrent} />
         )}
       </aside>
 
       {selected.length > 0 && (
-        <div className="fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
-          <div className="flex items-center gap-1 rounded-xl border bg-popover p-1.5 pl-4 shadow-lg animate-in fade-in slide-in-from-bottom-2">
+        <div className="fixed inset-x-0 bottom-32 z-40 flex md:bottom-16 justify-center px-4">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 pl-4 shadow-lg animate-in fade-in slide-in-from-bottom-2">
             <span className="text-sm font-medium">{plural(selected.length, "study", "studies")} selected</span>
             <span className="mr-2 ml-2 text-sm text-muted-foreground">{selected.reduce((n, s) => n + s.instances, 0).toLocaleString()} images</span>
             <Button variant="ghost" size="sm" asChild>
@@ -639,6 +598,29 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
                 <Download /> Download ZIP
               </DownloadLink>
             </Button>
+            <Tooltip>
+              {/* a disabled button takes no pointer: the reason is said by what holds it */}
+              <TooltipTrigger asChild>
+                <span tabIndex={pair ? undefined : 0}>
+                  <Button variant="ghost" size="sm" disabled={!pair} onClick={() => pair && go(href.view(pair[0].id, null, pair[1].id))}>
+                    <Columns2 /> Compare
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{pair ? "Side by side, the newest first" : "Tick two studies of one patient to compare them"}</TooltipContent>
+            </Tooltip>
+            {may("remote") && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm">
+                    <Send /> Send to
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="center" className="w-52">
+                  <SendTargets studies={selected} Item={DropdownMenuItem} />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {may("write") && (
               <LabelPicker onPick={(label) => labelSelected(label)}>
                 <Button variant="ghost" size="sm">
@@ -669,233 +651,6 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
 
       <ConfirmDelete pending={pending} onCancel={() => setPending(null)} onConfirm={confirmDelete} />
     </div>
-  );
-}
-
-// a date range of one's own: shortcuts, two months to click the first and last day on (days
-// with studies dotted), and both ends typed; how many studies it takes, as it is picked
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const fromIso = (s: string) => (s ? new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10))) : undefined);
-function shortcuts(): [string, Span][] {
-  const t = new Date();
-  const day = (y: number, m: number, d: number) => iso(new Date(y, m, d));
-  const [y, m, d] = [t.getFullYear(), t.getMonth(), t.getDate()];
-  const monday = d - ((t.getDay() + 6) % 7);
-  // the usual few; any other range is From and To
-  return [
-    ["Today", { from: iso(t), to: iso(t) }],
-    ["Yesterday", { from: day(y, m, d - 1), to: day(y, m, d - 1) }],
-    ["This week", { from: day(y, m, monday), to: iso(t) }],
-    ["This month", { from: day(y, m, 1), to: iso(t) }],
-    ["This year", { from: day(y, 0, 1), to: iso(t) }],
-  ];
-}
-
-/** What a span is called: the shortcut it is, or its dates. */
-function spanName(span: Span) {
-  return shortcuts().find(([, s]) => s.from === span.from && s.to === span.to)?.[0] ?? spanLabel(span);
-}
-
-// dates typed the way this browser's language writes them (day, month, year in its order)
-const DATE_ORDER = new Intl.DateTimeFormat(undefined, { day: "2-digit", month: "2-digit", year: "numeric" })
-  .formatToParts(new Date(2001, 10, 22))
-  .map((p) => p.type)
-  .filter((t): t is "day" | "month" | "year" => t === "day" || t === "month" || t === "year");
-const DATE_HINT = DATE_ORDER.map((t) => ({ day: "dd", month: "mm", year: "yyyy" })[t]).join("/");
-function writeDate(isoDate: string) {
-  const [y, m, d] = isoDate.split("-");
-  return isoDate ? DATE_ORDER.map((t) => ({ day: d, month: m, year: y })[t]).join("/") : "";
-}
-/** An ISO date from what was typed: in this browser's order, or year first; "" when it is none. */
-function readDate(text: string) {
-  const parts = text.trim().split(/\D+/).filter(Boolean);
-  if (parts.length !== 3) return "";
-  const at = (t: "day" | "month" | "year") => parts[DATE_ORDER.indexOf(t)];
-  const [y, m, d] = parts[0].length === 4 ? parts : [at("year"), at("month"), at("day")];
-  const date = new Date(Number(y), Number(m) - 1, Number(d));
-  if (y.length !== 4 || date.getFullYear() !== Number(y) || date.getMonth() !== Number(m) - 1 || date.getDate() !== Number(d) || date > new Date()) return "";
-  return iso(date);
-}
-
-// one end of the range, typed: taken as soon as it is a whole date, red while it is not one
-function TypedDate({ label, value, onChange, className }: { label: string; value: string; onChange: (isoDate: string) => void; className?: string }) {
-  const [text, setText] = useState(writeDate(value));
-  useEffect(() => {
-    // a day clicked on the calendar shows here
-    if (readDate(text) !== value) setText(writeDate(value));
-  }, [value]);
-  const wrong = !!text.trim() && !readDate(text);
-  return (
-    <Input
-      aria-label={label}
-      aria-invalid={wrong || undefined}
-      inputMode="numeric"
-      placeholder={DATE_HINT}
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value);
-        const v = readDate(e.target.value);
-        if (v || !e.target.value.trim()) onChange(v);
-      }}
-      // a whole date, once left, is written like the others
-      onBlur={() => readDate(text) && setText(writeDate(readDate(text)))}
-      className={cn("tabular h-8 text-sm", className)}
-    />
-  );
-}
-
-// one end of the range: typed, or picked on a small calendar under its 📅, which can't pick
-// past `after`/`before` (the other end) or today; the days with studies dotted
-function DateField({ label, value, onChange, after, before, studyDays, firstYear }: {
-  label: string;
-  value: string;
-  onChange: (isoDate: string) => void;
-  after?: string;
-  before?: string;
-  studyDays: Date[];
-  firstYear: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const today = new Date();
-  const day = fromIso(value);
-  return (
-    <div className="relative min-w-0 flex-1">
-      <TypedDate label={label} value={value} onChange={onChange} className="pr-9" />
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={`Pick the ${label.toLowerCase()} date`}
-            className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <CalendarRange className="size-4" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-auto p-0">
-          <Calendar
-            mode="single"
-            captionLayout="dropdown"
-            showOutsideDays={false}
-            defaultMonth={day ?? (before ? fromIso(before) : undefined) ?? today}
-            startMonth={new Date(Math.min(firstYear, today.getFullYear() - 10), 0, 1)}
-            endMonth={today}
-            disabled={[{ after: today }, ...(before ? [{ after: fromIso(before)! }] : []), ...(after ? [{ before: fromIso(after)! }] : [])]}
-            selected={day}
-            onSelect={(d) => {
-              if (d) onChange(iso(d));
-              setOpen(false);
-            }}
-            modifiers={{ studies: studyDays }}
-            modifiersClassNames={{ studies: "has-studies" }}
-            className="p-3"
-          />
-        </PopoverContent>
-      </Popover>
-    </div>
-  );
-}
-
-function DateFilter({ span, dates, count, total, onApply }: { span: Span; dates: string[]; count: (s: Span) => number; total: number; onApply: (s: Span) => void }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(span);
-  const active = !!(span.from || span.to);
-  // the ends in order, whichever was typed first
-  const ordered = draft.from && draft.to && draft.from > draft.to ? { from: draft.to, to: draft.from } : draft;
-  const studyDays = useMemo(() => dates.map((d) => parseDate(d)).filter((d): d is Date => !!d), [dates]);
-  const firstYear = studyDays.reduce((y, d) => Math.min(y, d.getFullYear()), new Date().getFullYear());
-  const apply = (s: Span) => {
-    onApply(s);
-    setOpen(false);
-  };
-  const picked = active ? shortcuts().find(([, s]) => s.from === span.from && s.to === span.to)?.[0] : undefined;
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (o) setDraft(span);
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" aria-label="Study date" className={cn("h-8 gap-1.5 bg-card", !active && "border-dashed")}>
-          <CalendarRange />
-          Date
-          {active && (
-            <>
-              <Separator orientation="vertical" className="mx-0.5 h-4" />
-              <span className="rounded-sm bg-secondary px-1.5 py-0.5 text-xs font-normal">{spanName(span)}</span>
-              <span
-                role="button"
-                aria-label="Any date"
-                className="-mr-1 grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onApply({ from: "", to: "" });
-                }}
-              >
-                <X className="size-3" />
-              </span>
-            </>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[26rem] p-2">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply(ordered);
-          }}
-        >
-          {/* the usual few, side by side, each with its studies */}
-          <div className="grid grid-cols-5 gap-1">
-            {shortcuts().map(([label, s]) => (
-              <button
-                key={label}
-                type="button"
-                // the one chosen, clicked again, lets go: no date then
-                onClick={() => apply(picked === label ? { from: "", to: "" } : s)}
-                className={cn(
-                  "flex flex-col items-center gap-0.5 rounded-md border px-1 py-1.5 text-xs transition-colors hover:bg-accent",
-                  picked === label && "border-selection/40 bg-selection-soft text-selection hover:bg-selection-soft",
-                )}
-              >
-                <span className="font-medium whitespace-nowrap">{label}</span>
-                <span className="tabular text-[11px] text-muted-foreground">{count(s)}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-3 border-t px-1 pt-2.5 pb-1">
-            <div className="mb-2 text-xs font-medium text-muted-foreground">Between</div>
-            <div className="grid grid-cols-[2.5rem_1fr] items-center gap-x-2 gap-y-2 text-sm">
-              <span className="text-muted-foreground">From</span>
-              <DateField label="From" value={draft.from} onChange={(v) => setDraft((d) => ({ ...d, from: v }))} before={draft.to} studyDays={studyDays} firstYear={firstYear} />
-              <span className="text-muted-foreground">To</span>
-              <DateField label="To" value={draft.to} onChange={(v) => setDraft((d) => ({ ...d, to: v }))} after={draft.from} studyDays={studyDays} firstYear={firstYear} />
-            </div>
-            <div className="mt-3 flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                {ordered.from || ordered.to ? (
-                  <>
-                    <span className="font-medium text-foreground tabular">{plural(count(ordered), "study", "studies")}</span> {spanLabel(ordered).replace(/^From /, "since ").replace(/^Until /, "until ")}
-                  </>
-                ) : (
-                  "Either end can stay open"
-                )}
-              </span>
-              {active && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => apply({ from: "", to: "" })}>
-                  Clear
-                </Button>
-              )}
-              <Button type="submit" size="sm" disabled={!ordered.from && !ordered.to}>
-                Apply
-              </Button>
-            </div>
-          </div>
-        </form>
-      </PopoverContent>
-    </Popover>
   );
 }
 
@@ -1015,39 +770,48 @@ function StudyLabels({ study: s }: { study: Study }) {
   return <LabelEditor labels={labels} onAdd={write ? (l) => change(l, true) : undefined} onRemove={write ? (l) => change(l, false) : undefined} />;
 }
 
-/** "Send to" a remote archive, as a job; the archive must be one studies may be sent to. */
-function SendTo({ study: s, kind }: { study: Study; kind: "dropdown" | "context" }) {
-  const [Sub, Trigger, Content, Item] =
-    kind === "dropdown"
-      ? [DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuItem]
-      : [ContextMenuSub, ContextMenuSubTrigger, ContextMenuSubContent, ContextMenuItem];
+/** The other archives to send studies to, as one job; the server refuses one that studies may
+ * not be sent to, and says why. */
+function SendTargets({ studies, Item }: { studies: Study[]; Item: typeof DropdownMenuItem | typeof ContextMenuItem }) {
   const remotes = useRemotes();
   async function start(id: string) {
     try {
-      const job = await send(id, [s.uid]);
+      const job = await send(id, studies.map((s) => s.uid));
       toast.success(`Sending to ${id}`, {
-        description: s.description || personName(s.name),
-        action: { label: "Jobs", onClick: () => go(href.jobs(job.ID)) },
+        description: studies.length === 1 ? studies[0].description || personName(studies[0].name) : plural(studies.length, "study", "studies"),
+        action: { label: "Follow it", onClick: () => go(href.jobs(job.ID)) },
       });
     } catch (e) {
       toast.error(`Not sent to ${id}`, { description: (e as Error).message });
     }
   }
   return (
+    <>
+      {remotes.isPending && <Item disabled>Loading…</Item>}
+      {remotes.isError && <Item disabled>{remotes.error.message}</Item>}
+      {remotes.data?.length === 0 && <Item onSelect={() => go(href.connections())}>No other archive yet: add one</Item>}
+      {remotes.data?.map((r) => (
+        <Item key={r.id} onSelect={() => start(r.id)}>
+          <span className="truncate">{r.id}</span>
+          <span className="ml-auto font-mono text-[11px] text-muted-foreground">{r.aet}</span>
+        </Item>
+      ))}
+    </>
+  );
+}
+
+function SendTo({ study, kind }: { study: Study; kind: "dropdown" | "context" }) {
+  const [Sub, Trigger, Content, Item] =
+    kind === "dropdown"
+      ? [DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuItem]
+      : [ContextMenuSub, ContextMenuSubTrigger, ContextMenuSubContent, ContextMenuItem];
+  return (
     <Sub>
       <Trigger>
         <Send /> Send to
       </Trigger>
       <Content className="w-48">
-        {remotes.isPending && <Item disabled>Loading…</Item>}
-        {remotes.isError && <Item disabled>{remotes.error.message}</Item>}
-        {remotes.data?.length === 0 && <Item disabled>No remote archive</Item>}
-        {remotes.data?.map((r) => (
-          <Item key={r.id} onSelect={() => start(r.id)}>
-            <span className="truncate">{r.id}</span>
-            <span className="ml-auto font-mono text-[11px] text-muted-foreground">{r.aet}</span>
-          </Item>
-        ))}
+        <SendTargets studies={[study]} Item={Item} />
       </Content>
     </Sub>
   );
