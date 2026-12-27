@@ -5,6 +5,14 @@
    uses the same tokens in .dark. No gradients; shadows only on floating menus and dialogs. */
 
 @custom-variant dark (&:is(.dark *));
+/* a phone on its side: too short for a page's heading to stay while its list scrolls */
+@custom-variant short (@media (max-height: 500px));
+/* a phone either way up: the viewer's tools for a thumb (COMPACT in lib/media.ts) */
+@custom-variant compact {
+  @media (max-width: 767px), (max-height: 500px) {
+    @slot;
+  }
+}
 
 :root {
   --radius: 0.5rem;
@@ -111,6 +119,59 @@
   }
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+}
+
+/* a wide table on a phone, either way up: each row a card. The first cell takes the line, the actions its end, the
+   rest run under them; a cell's data-label says what its column did. */
+@layer components {
+  @media (max-width: 1023px) {
+    .stack-rows,
+    .stack-rows tbody { display: block; }
+    .stack-rows thead { display: none; }
+    .stack-rows tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.25rem 0.75rem;
+      align-items: center;
+      height: auto !important;
+      padding: 0.75rem 1rem;
+    }
+    .stack-rows td {
+      display: block;
+      grid-column: 1 / -1;
+      min-width: 0;
+      padding: 0 !important;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .stack-rows td:first-child { grid-column: 1; }
+    .stack-rows td.stack-end { grid-column: 2; grid-row: 1; justify-self: end; }
+    .stack-rows td:only-child { grid-column: 1 / -1; }
+    .stack-rows td:empty { display: none; }
+    .stack-rows td[data-label]::before {
+      content: attr(data-label) " ";
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      color: var(--muted-foreground);
+    }
+  }
+  @media (max-width: 767px) {
+    /* what to do with the studies ticked: a line of icons over their names */
+    .tick-bar { width: 100%; padding: 0.375rem 0.5rem; border-width: 1px 0 0; border-radius: 0; }
+    .tick-bar :is(button, a):not([data-size="icon-sm"]) {
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-width: 0;
+      height: 3.5rem !important;
+      padding: 0 0.25rem !important;
+      font-size: 0.75rem;
+    }
   }
 }
 
@@ -225,6 +286,48 @@
   font: 11px var(--font-sans);
   color-scheme: dark;
   cursor: pointer;
+}
+/* with a finger: a button shows them, big enough to press; hidden, they take no tap */
+.viewer-grid .cell-more { display: none; }
+@media (pointer: coarse) {
+  .viewer-grid .cell .cell-menus { display: none; flex-wrap: wrap; justify-content: center; bottom: 58px; width: max-content; max-width: calc(100% - 12px); gap: 6px; padding: 6px; opacity: 1; }
+  .viewer-grid .cell.menus-open .cell-menus { display: flex; }
+  .viewer-grid .cell-menus select { height: 38px; min-width: 0; max-width: 100%; padding: 0 8px; font-size: 16px; }
+  .viewer-grid .cell-menus .cell-close { width: 38px; height: 38px; font-size: 20px; }
+  .viewer-grid .cell-more {
+    position: absolute;
+    bottom: 26px;
+    left: 50%;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 28px;
+    transform: translateX(-50%);
+    border-radius: 14px;
+    background: oklch(0.2 0.004 260 / 0.7);
+    color: oklch(0.9 0.005 260);
+    font: 600 16px/1 var(--font-sans);
+  }
+  .viewer-grid .cell-more::after { content: ""; position: absolute; inset: -8px -6px; }
+  .viewer-grid .cell[data-kind="video"] .cell-more { bottom: 72px; }
+  .viewer-grid .cell[data-kind="video"] .cell-menus { bottom: 106px; }
+  .viewer-grid .video-btn { width: 36px; height: 36px; }
+  .viewer-grid .video-bar select { height: 32px; font-size: 16px; }
+}
+/* a narrow viewport: the corner texts keep to their half, clear of the letters; in a small one
+   (four on a phone) only what the image is and where it stands */
+.viewer-grid .cell { container-type: size; }
+@container (max-width: 480px) {
+  .viewer-grid .ov-tl, .viewer-grid .ov-tr { max-width: calc(50% - 26px); overflow: hidden; text-overflow: ellipsis; }
+}
+@container (max-width: 300px) or (max-height: 220px) {
+  .viewer-grid .ov-tl, .viewer-grid .ov-bl { font-size: 10.5px; line-height: 1.35; }
+  .viewer-grid .ov-tl { top: 6px; left: 6px; max-width: calc(50% - 16px); }
+  .viewer-grid .ov-bl { bottom: 6px; left: 6px; }
+  .viewer-grid .ov-tr, .viewer-grid .ov-br, .viewer-grid .cell .ov-scale { display: none; }
+  .viewer-grid .cell .cell-more { right: 6px; bottom: 6px; left: auto; transform: none; }
+  .viewer-grid .cell .cell-menus { right: 6px; bottom: 40px; left: auto; transform: none; }
 }
 /* a video: its bar along the bottom, the corner text and the menus above it */
 .viewer-grid .cell[data-kind="video"] { cursor: default; }
