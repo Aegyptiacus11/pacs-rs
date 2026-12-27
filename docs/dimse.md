@@ -175,9 +175,9 @@ Root or the Study Root model (PS3.4 C.6.1, C.6.2):
   (PS3.7 D.3.3.4); pacs-rs accepts the role for every Storage SOP class.
 
 ```bash
-movescu -S -aet VIEWER -aec PACSRS -aem VIEWER +P 11113 -od received \
+movescu -S -aet VIEWER -aec PACS -aem VIEWER +P 11113 -od received \
   -k QueryRetrieveLevel=STUDY -k StudyInstanceUID=1.2.840.113619.2.55.3.1 pacs.example 11112
-getscu -S -aet VIEWER -aec PACSRS -od received \
+getscu -S -aet VIEWER -aec PACS -od received \
   -k QueryRetrieveLevel=STUDY -k StudyInstanceUID=1.2.840.113619.2.55.3.1 pacs.example 11112
 ```
 
@@ -253,9 +253,9 @@ A viewer or a workstation searches pacs-rs with C-FIND on the Study Root or the 
 Query/Retrieve Information Model (PS3.4 C.6.2, C.6.1), as it searches any archive:
 
 ```bash
-findscu -S -aet VIEWER -aec PACSRS -k QueryRetrieveLevel=STUDY \
+findscu -S -aet VIEWER -aec PACS -k QueryRetrieveLevel=STUDY \
   -k "PatientName=DOE*" -k StudyDate=20260101-20260131 -k StudyInstanceUID pacs.example 11112
-findscu -P -aet VIEWER -aec PACSRS -k QueryRetrieveLevel=PATIENT \
+findscu -P -aet VIEWER -aec PACS -k QueryRetrieveLevel=PATIENT \
   -k "PatientName=DOE*" -k PatientID pacs.example 11112
 ```
 

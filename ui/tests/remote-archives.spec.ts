@@ -122,7 +122,9 @@ test("this server's address is there for the other side to register", async ({ p
 
   pacs.on("GET", "/ui/api/connection", () => ({ json: { ...own, Port: null } }));
   await page.reload();
-  await expect(card).toContainText("It does not listen for DICOM");
+  await expect(card).toContainText("It has no DICOM port open");
+  // its AE title is of use with a port only, and may be the default one: the product's name
+  await expect(card).not.toContainText(own.AETitle);
   pacs.on("GET", "/ui/api/connection", () => ({ status: 403, json: { Message: "Forbidden" } }));
   await page.reload();
   await expect(card.getByRole("alert")).toContainText("Its address could not be read: Forbidden", { timeout: 15_000 });
@@ -132,6 +134,12 @@ test("only an administrator connects and removes them; others see whether they a
   pacs.signedIn({ login: "radiologist", role: "radiologist", permissions: ["read", "remote"] });
   await page.goto("#/connections");
   await expect(rows(page).filter({ hasText: "HOSP_PACS" })).toContainText(/Answers in/);
+  // nor is the server's setting theirs to change
+  pacs.on("GET", "/ui/api/connection", () => ({ json: { AETitle: "PACSRS", Port: null, TLS: false } }));
+  await page.reload();
+  const card = page.getByRole("region", { name: "This server" });
+  await expect(card).toContainText("It has no DICOM port open");
+  await expect(card).not.toContainText("PACS");
   await expect(page.getByRole("button", { name: "Connect an archive" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Actions on/ })).toHaveCount(0);
   await page.goto("#/settings");

@@ -15,7 +15,7 @@ you need three things, and its administrator needs the same three about you:
 
 | | What it is | For pacs-rs |
 |---|---|---|
-| AE title | its name: 16 characters at most (PS3.5 Section 6.2) | `PACS_DIMSE_AE_TITLE`, which is `PACSRS` unless you set it |
+| AE title | its name: 16 characters at most (PS3.5 Section 6.2) | `PACS_DIMSE_AE_TITLE`, which is `PACS` unless you set it |
 | Host | the address of the machine | where pacs-rs runs |
 | Port | the standard recommends 104, or 11112 where a program may not open ports below 1024 (PS3.8 Section 9.1.2) | `PACS_DIMSE_LISTEN`, for example `0.0.0.0:11112`. The protocol is off until this is set |
 

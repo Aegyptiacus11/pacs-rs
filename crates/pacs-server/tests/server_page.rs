@@ -45,7 +45,7 @@ async fn the_page_has_the_archive_what_is_open_and_what_was_logged() {
     for bytes in RealSeries::new(103, 2).all_bytes() {
         archive.ingest(bytes.into()).await.unwrap();
     }
-    let open = pacs_core::metrics::OpenAssociation::new("10.1.2.3:4242", "CT_ROOM1", "PACSRS");
+    let open = pacs_core::metrics::OpenAssociation::new("10.1.2.3:4242", "CT_ROOM1", "PACS");
     open.served(7, 0, 0);
     let subscriber =
         tracing_subscriber::layer::SubscriberExt::with(tracing_subscriber::registry(), CountErrors);

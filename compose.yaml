@@ -12,7 +12,7 @@ name: pacs-rs
 
 services:
   pacs:
-    # A release tag (e.g. ghcr.io/aegyptiacus11/pacs-rs:0.21.1) keeps the version fixed.
+    # A release tag (e.g. ghcr.io/aegyptiacus11/pacs-rs:0.22.0) keeps the version fixed.
     image: ${PACS_IMAGE:-ghcr.io/aegyptiacus11/pacs-rs:latest}
     restart: unless-stopped
     ports:
@@ -22,7 +22,7 @@ services:
     environment:
       RUST_LOG: info
       # PACS_DIMSE_LISTEN: 0.0.0.0:11112
-      # PACS_DIMSE_AE_TITLE: PACSRS
+      # PACS_DIMSE_AE_TITLE: PACS
     volumes:
       - pacs-data:/data
     # The image's own health check (`pacs-server --healthcheck`) applies;

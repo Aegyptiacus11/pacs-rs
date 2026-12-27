@@ -20,7 +20,7 @@ dcm() { uvx --from pynetdicom python -m pynetdicom "$@"; }
 `echoscu`, `storescu`, `findscu` and `getscu`, take nearly the same options.
 
 Recall the [set-up](labs.md#set-up-once): the server listens for DICOM on port 11112, its AE
-title is `PACSRS`, and it knows one caller, whose AE title is `LAB`.
+title is `PACS`, and it knows one caller, whose AE title is `LAB`.
 
 ## 1. Are you there? First refusal
 
@@ -43,7 +43,7 @@ application entity of that name lives on this port.
 Call it by its name. `-aec` sets the *called* AE title:
 
 ```bash
-dcm echoscu 127.0.0.1 11112 -aec PACSRS -v
+dcm echoscu 127.0.0.1 11112 -aec PACS -v
 ```
 
 ```text
@@ -77,7 +77,7 @@ The server is empty. Send it the three slices with C-STORE, one association per 
 
 ```bash
 for f in 00001.dcm 00002.dcm 00003.dcm; do
-  dcm storescu 127.0.0.1 11112 "$f" -aec PACSRS -v
+  dcm storescu 127.0.0.1 11112 "$f" -aec PACS -v
 done
 ```
 
@@ -115,7 +115,7 @@ C-FIND asks which studies match. `-S` chooses the study-level way of asking, eac
 key: a key with a value is a condition, a key without one asks for that element back.
 
 ```bash
-dcm findscu 127.0.0.1 11112 -aec PACSRS -S \
+dcm findscu 127.0.0.1 11112 -aec PACS -S \
   -k QueryRetrieveLevel=STUDY -k PatientID=LITS-0 \
   -k StudyInstanceUID -k StudyDescription
 ```
@@ -143,7 +143,7 @@ You are one of them. The set-up listed a caller named `LAB`. Say who you are wit
 the *calling* AE title, and ask for the number of instances too:
 
 ```bash
-dcm findscu 127.0.0.1 11112 -aet LAB -aec PACSRS -S \
+dcm findscu 127.0.0.1 11112 -aet LAB -aec PACS -S \
   -k QueryRetrieveLevel=STUDY -k PatientID=LITS-0 \
   -k StudyInstanceUID -k StudyDescription -k NumberOfStudyRelatedInstances
 ```
@@ -153,7 +153,7 @@ I: Find SCP Response: 1 - 0xFF00 (Pending)
 I: 
 I: # Response Identifier
 I: (0008,0052) CS [STUDY]                                  # 1 QueryRetrieveLevel
-I: (0008,0054) AE [PACSRS]                                 # 1 RetrieveAETitle
+I: (0008,0054) AE [PACS]                                   # 1 RetrieveAETitle
 I: (0008,1030) LO [Three slices of LiTS volume 0]          # 1 StudyDescription
 I: (0010,0020) LO [LITS-0]                                 # 1 PatientID
 I: (0020,000D) UI [2.25.3100000]                           # 1 StudyInstanceUID
@@ -191,7 +191,7 @@ A search is asked level by level: studies, then the series of one study, then th
 of one series. List the instances of the sample's series:
 
 ```bash
-dcm findscu 127.0.0.1 11112 -aet LAB -aec PACSRS -S \
+dcm findscu 127.0.0.1 11112 -aet LAB -aec PACS -S \
   -k QueryRetrieveLevel=IMAGE -k StudyInstanceUID=2.25.3100000 \
   -k SeriesInstanceUID=2.25.3200000 -k SOPInstanceUID -k InstanceNumber
 ```
@@ -206,7 +206,7 @@ folder to write into:
 
 ```bash
 mkdir received
-dcm getscu 127.0.0.1 11112 -aet LAB -aec PACSRS -S -od received \
+dcm getscu 127.0.0.1 11112 -aet LAB -aec PACS -S -od received \
   -k QueryRetrieveLevel=STUDY -k StudyInstanceUID=2.25.3100000
 ```
 
@@ -259,7 +259,7 @@ AE title, and the archive opens a new association to that destination. Ask for t
 be sent to an AE title the server has never heard of:
 
 ```bash
-dcm movescu 127.0.0.1 11112 -aet LAB -aec PACSRS -aem ELSEWHERE -S \
+dcm movescu 127.0.0.1 11112 -aet LAB -aec PACS -aem ELSEWHERE -S \
   -k QueryRetrieveLevel=STUDY -k StudyInstanceUID=2.25.3100000
 ```
 

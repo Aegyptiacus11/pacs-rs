@@ -1198,7 +1198,7 @@ async fn jobs_stay_within_the_account_s_projects() {
     let into_liver = job("C-MOVE", "LIVER_2026", &[&remote]).await;
     let got_into_liver = job("C-GET", "LIVER_2026", &[&remote]).await;
     let into_lung = job("C-MOVE", "LUNG_2026", &[&remote]).await;
-    let as_received = job("C-MOVE", "PACSRS", &[&remote]).await;
+    let as_received = job("C-MOVE", "PACS", &[&remote]).await;
     let liver_sent = job("C-STORE", "WORKSTATION", &[&liver]).await;
     let lung_sent = job("C-STORE", "WORKSTATION", &[&lung]).await;
     let both_sent = job("C-STORE", "WORKSTATION", &[&liver, &lung]).await;

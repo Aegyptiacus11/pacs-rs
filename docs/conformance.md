@@ -10,7 +10,7 @@ this page and the code part. DICOMweb is described in [DICOMweb](dicomweb.md) an
 | | |
 |---|---|
 | Implementation Class UID | `2.25.198281755599061360028760269505564383885`, in the files pacs-rs writes |
-| Implementation Version Name | `PACS-RS 0.21.1` |
+| Implementation Version Name | `PACS-RS 0.22.0` |
 | On associations | the Implementation Class UID and Version Name of dicom-ul, the library pacs-rs negotiates with, which does not let them be set |
 | Maximum PDU length | 32762 bytes received; what the peer says sent |
 | Associations served at once | `PACS_DIMSE_MAX_ASSOCIATIONS`, 16 unless set; one more is rejected as transient, local limit exceeded |
@@ -31,7 +31,7 @@ this page and the code part. DICOMweb is described in [DICOMweb](dicomweb.md) an
 
 ## Application entities
 
-One listener (`PACS_DIMSE_LISTEN`) answers pacs-rs's AE title (`PACS_DIMSE_AE_TITLE`, `PACSRS`
+One listener (`PACS_DIMSE_LISTEN`) answers pacs-rs's AE title (`PACS_DIMSE_AE_TITLE`, `PACS`
 unless set), any further ones (`PACS_DIMSE_EXTRA_AE_TITLES`) and each project's; another called
 AE title is rejected (PS3.8, reason 7). With `PACS_DIMSE_KNOWN_CALLERS_ONLY`, so is a calling AE
 title not among the remote AEs (reason 3). Each AE title offers every service below unless
