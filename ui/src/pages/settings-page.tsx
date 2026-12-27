@@ -7,13 +7,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CircleUser, Contrast, Copy, Info, KeyRound, LogOut, ShieldCheck, Users, Waypoints } from "lucide-react";
 import { toast } from "sonner";
 import { PasswordDialog } from "@/components/user-menu";
+import { TabNav } from "@/components/tab-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { config, ROOT, WEB } from "@/lib/api";
 import { href, type SettingsSection } from "@/lib/route";
 import { summary, useRoles, type Permission } from "@/lib/roles";
 import { authOn, may, signOut, throughProvider, useSession } from "@/lib/session";
-import { cn } from "@/lib/utils";
 import { RolesSection } from "@/pages/roles-section";
 import { ToolsSection } from "@/pages/tools-section";
 import { UsersSection } from "@/pages/users-page";
@@ -130,28 +130,12 @@ export function SettingsPage({ section }: { section: SettingsSection | null }) {
   ].filter((s) => s.shown);
   const current = sections.find((s) => s.id === section) ?? sections[0];
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col short:overflow-y-auto">
       <div className="shrink-0 border-b bg-card px-4 pt-4 md:px-6 md:pt-5">
         <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
-        {/* on a narrow screen the tabs scroll sideways, each on one line */}
-        <nav aria-label="Settings" className="-mx-4 mt-3 flex gap-1 overflow-x-auto overflow-y-hidden px-4 md:mx-0 md:px-0">
-          {sections.map(({ id, label, Icon }) => (
-            <a
-              key={id}
-              href={href.settings(id)}
-              aria-current={id === current.id ? "page" : undefined}
-              className={cn(
-                "-mb-px flex h-10 shrink-0 items-center gap-2 border-b-2 border-transparent px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
-                id === current.id && "border-selection font-medium text-selection hover:text-selection",
-              )}
-            >
-              <Icon className="size-4" strokeWidth={1.75} />
-              {label}
-            </a>
-          ))}
-        </nav>
+        <TabNav label="Settings" current={current.id} tabs={sections.map((s) => ({ ...s, to: href.settings(s.id) }))} />
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto short:flex-none short:overflow-visible">
         <div className="px-4 py-5 md:px-6 md:py-6">
           {current.id === "users" ? (
             <UsersSection />

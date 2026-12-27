@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api, bytes, plural } from "@/lib/api";
 import { may } from "@/lib/session";
 import { href } from "@/lib/route";
+import { TOUCH, useMedia } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 type Progress = {
@@ -150,6 +151,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
     };
   }, [start]);
 
+  const touch = useMedia(TOUCH);
   const pick = (kind: "files" | "folder") => (kind === "folder" ? folderInput : filesInput).current?.click();
   const p = progress;
   const done = p ? p.stored + p.already + p.failed.length : 0;
@@ -194,16 +196,19 @@ export function UploadProvider({ children }: { children: ReactNode }) {
                 <UploadCloud className="size-5 text-muted-foreground" strokeWidth={1.75} />
               </div>
               <div>
-                <div className="font-medium">Drag files or folders here</div>
-                <div className="text-sm text-muted-foreground">or choose them from your computer</div>
+                <div className="font-medium">{touch ? "Choose DICOM files" : "Drag files or folders here"}</div>
+                <div className="text-sm text-muted-foreground">{touch ? "from this device" : "or choose them from your computer"}</div>
               </div>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => pick("files")}>
                   <FileUp /> Choose files
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => pick("folder")}>
-                  <FolderUp /> Choose a folder
-                </Button>
+                {/* a phone picks files, not folders */}
+                {!touch && (
+                  <Button variant="outline" size="sm" onClick={() => pick("folder")}>
+                    <FolderUp /> Choose a folder
+                  </Button>
+                )}
               </div>
             </div>
           ) : null}

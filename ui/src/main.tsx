@@ -3,7 +3,7 @@ import "./index.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "sonner";
+import { Toasts } from "@/components/toasts";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { UploadProvider } from "@/components/upload";
 import { App } from "@/app";
@@ -31,7 +31,7 @@ createRoot(document.getElementById("root")!).render(
           <App />
         </UploadProvider>
       </TooltipProvider>
-      <Toaster position="bottom-right" toastOptions={{ className: "font-sans" }} />
+      <Toasts />
     </QueryClientProvider>
   </StrictMode>,
 );

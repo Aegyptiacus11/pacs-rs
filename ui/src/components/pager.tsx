@@ -65,7 +65,7 @@ export function Pager({
     if (to !== pageIndex) onPage(to);
   };
   return (
-    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t bg-background px-6 py-2 text-sm text-muted-foreground">
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t bg-background px-4 py-2 max-md:gap-x-2 md:px-6 text-sm text-muted-foreground">
       <span className="tabular min-w-0 truncate">
         {pages > 1 && (
           <>
@@ -79,7 +79,8 @@ export function Pager({
       </span>
       {loading && <Loader2 className="size-3.5 shrink-0 animate-spin" aria-label="Loading the page" />}
       <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="flex items-center gap-2">
+        {/* on a phone, one line: how many, and the pages */}
+        <label className="flex items-center gap-2 max-md:hidden">
           <span className="whitespace-nowrap">Rows</span>
           <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
             <SelectTrigger className="h-8 w-[4.5rem] bg-card" aria-label="Rows a page">
@@ -99,9 +100,12 @@ export function Pager({
         <nav aria-label="Pages" className="flex items-center gap-1">
           <Step label="First page" icon={ChevronsLeft} disabled={pageIndex === 0} onClick={() => go(0)} />
           <Step label="Previous page" icon={ChevronLeft} disabled={pageIndex === 0} onClick={() => go(pageIndex - 1)} />
+          <span className="tabular px-1 md:hidden" aria-current="page">
+            {pageIndex + 1} / {pages}
+          </span>
           {pageStrip(pageIndex + 1, pages).map((p, i) =>
             p === null ? (
-              <span key={`gap-${i}`} className="px-1" aria-hidden>
+              <span key={`gap-${i}`} className="px-1 max-md:hidden" aria-hidden>
                 …
               </span>
             ) : (
@@ -111,7 +115,7 @@ export function Pager({
                 size="sm"
                 aria-current={p === pageIndex + 1 ? "page" : undefined}
                 aria-label={`Page ${p}`}
-                className={cn("tabular h-8 min-w-8 px-2", p === pageIndex + 1 && "border-selection/40 bg-selection-soft text-selection hover:bg-selection-soft dark:border-selection/40 dark:bg-selection-soft")}
+                className={cn("tabular h-8 min-w-8 px-2 max-md:hidden", p === pageIndex + 1 && "border-selection/40 bg-selection-soft text-selection hover:bg-selection-soft dark:border-selection/40 dark:bg-selection-soft")}
                 onClick={() => go(p - 1)}
               >
                 {p}
@@ -122,7 +126,7 @@ export function Pager({
           <Step label="Last page" icon={ChevronsRight} disabled={pageIndex >= pages - 1} onClick={() => go(pages - 1)} />
           {pages > 5 && (
             <form
-              className="ml-1"
+              className="ml-1 max-md:hidden"
               onSubmit={(e) => {
                 e.preventDefault();
                 const n = parseInt(typed, 10);

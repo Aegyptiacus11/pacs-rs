@@ -3,15 +3,17 @@
 // session's header).
 
 import { useEffect, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { Download, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DownloadLink } from "@/components/download-link";
+import { TOUCH, useMedia } from "@/lib/media";
 import { downloadUrl } from "@/lib/session";
 
 export type OpenDocument = { instance: string; title: string; detail?: string };
 
 export function PdfDialog({ document: doc, onClose }: { document: OpenDocument | null; onClose: () => void }) {
+  const touch = useMedia(TOUCH);
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -29,7 +31,7 @@ export function PdfDialog({ document: doc, onClose }: { document: OpenDocument |
   }, [doc?.instance]);
   return (
     <Dialog open={!!doc} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex h-[92vh] w-[min(96vw,1100px)] max-w-none flex-col gap-3 p-4 sm:max-w-none">
+      <DialogContent className="flex h-[92dvh] w-[min(96vw,1100px)] max-w-none flex-col gap-3 p-4 sm:max-w-none">
         <DialogHeader className="flex-row items-center justify-between gap-4 pr-8">
           <div className="min-w-0">
             <DialogTitle className="truncate">{doc?.title}</DialogTitle>
@@ -48,6 +50,15 @@ export function PdfDialog({ document: doc, onClose }: { document: OpenDocument |
             <p role="alert" className="p-4 text-sm text-destructive">
               The document could not be opened: {error}
             </p>
+          ) : src && touch && !navigator.pdfViewerEnabled ? (
+            // a phone's browser reads a PDF on its own page or in an app, not inside this one
+            <div className="grid size-full place-items-center">
+              <Button asChild>
+                <a href={src} target="_blank" rel="noopener">
+                  <FileText /> Open the document
+                </a>
+              </Button>
+            </div>
           ) : src ? (
             <iframe src={src} title={doc?.title ?? "PDF document"} className="size-full" />
           ) : (
