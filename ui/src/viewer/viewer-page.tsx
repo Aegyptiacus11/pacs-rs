@@ -32,6 +32,7 @@ import {
   PanelLeft,
   Pause,
   Pipette,
+  Pointer,
   Play,
   RotateCcw,
   RotateCw,
@@ -47,6 +48,7 @@ import {
   Trash2,
   ScanLine,
   Shapes,
+  SlidersHorizontal,
   Star,
   MoveUpRight,
   Plus,
@@ -71,7 +73,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { Logo } from "@/components/app-header";
-import { api } from "@/lib/api";
+import { api, formatDate, personName } from "@/lib/api";
+import { COMPACT, matches, TOUCH, UPRIGHT, useMedia } from "@/lib/media";
 import { DownloadLink } from "@/components/download-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -140,11 +143,21 @@ const SHORTCUTS: [string, string][] = [
   ["Esc", "Drop the measurement being drawn, then deselect, then go back to the starting tool"],
 ];
 
+const GESTURES: [string, string][] = [
+  ["One finger", "Runs the chosen tool: Scroll goes through the images, Window changes brightness and contrast"],
+  ["Two fingers", "Pinch to zoom, drag to pan, whatever tool is chosen"],
+  ["Double tap", "Reset the view"],
+  ["Tap a measurement", "Select it: its ends can be dragged, and Delete shows"],
+  ["⋯ on a viewport", "Its plane or 3D, its window, or remove it"],
+  ["Tap a viewport, then a series", "Show the series there"],
+  ["In a 3D view", "One finger turns it, two zoom"],
+];
+
 type Tb = { label: string; tip?: string; Icon: typeof Ruler; shortcut?: string; active?: boolean; disabled?: boolean; onClick?: () => void };
 
 const toolClass = (active?: boolean) =>
   cn(
-    "flex h-12 min-w-11 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35",
+    "flex h-12 min-w-11 flex-col compact:min-w-10 items-center justify-center gap-0.5 rounded-md px-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35",
     active && "bg-selection-soft text-selection hover:bg-selection-soft hover:text-selection",
   );
 
@@ -196,7 +209,7 @@ function ToolMenu({ children, menuLabel, ...tb }: Tb & { children: ReactNode; me
       </DropdownMenu>
     );
   return (
-    <div className={cn("flex items-stretch rounded-md", tb.active && "bg-selection-soft")}>
+    <div className={cn("flex shrink-0 items-stretch rounded-md", tb.active && "bg-selection-soft")}>
       <ToolBtn {...tb} className="rounded-r-none pr-0.5" />
       <DropdownMenu>
         <Tip label={menuLabel}>
@@ -205,7 +218,7 @@ function ToolMenu({ children, menuLabel, ...tb }: Tb & { children: ReactNode; me
               type="button"
               aria-label={menuLabel}
               disabled={tb.disabled}
-              className={cn("flex w-4 items-center justify-center rounded-r-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-35", tb.active && "text-selection hover:bg-selection-soft")}
+              className={cn("flex w-4 items-center justify-center rounded-r-md pointer-coarse:w-7 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-35", tb.active && "text-selection hover:bg-selection-soft")}
             >
               <ChevronDown className="size-3" />
             </button>
@@ -233,7 +246,10 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
   const viewer = useRef<Viewer | null>(null);
   const [state, setState] = useState<ViewerState | null>(null);
   // on a narrow screen the series list lies over the images, so it starts closed
-  const [browser, setBrowser] = useState(() => !matchMedia("(max-width: 767px)").matches);
+  const [browser, setBrowser] = useState(() => !matches(COMPACT));
+  const compact = useMedia(COMPACT);
+  const upright = useMedia(UPRIGHT);
+  const touch = useMedia(TOUCH);
   const [tags, setTags] = useState(false);
   const [segments, setSegments] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
@@ -404,7 +420,11 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
       else if (e.key === "g") v.setReferenceLines(!state?.referenceLines);
       else if (e.key === "k") markKey();
       else if (e.key === "o") v.setOverlays(!state?.overlays);
-      else if (e.key === "t") setTags((x) => !x);
+      else if (e.key === "t") {
+        // the key is not the first letter of the filter it opens on
+        e.preventDefault();
+        setTags((x) => !x);
+      }
       else if (e.key === "f") toggleFullscreen();
       else if (e.key === "[") v.nextSeries(-1);
       else if (e.key === "]") v.nextSeries(1);
@@ -467,58 +487,296 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
   const shown = useMemo(() => new Set((s?.cells ?? []).map((c) => c.seriesId).filter(Boolean) as string[]), [s?.cells]);
   const rows = useMemo(() => (s?.meta ? tagRows(s.meta, tagQuery.toLowerCase()) : []), [s?.meta, tagQuery]);
 
+  // what each menu holds, whichever toolbar opens it
+  const menus = s && v && {
+    window: (
+    <>
+    <DropdownMenuLabel>Window presets{s.meta?.["00080060"]?.Value?.[0] ? ` for ${s.meta["00080060"].Value[0]}` : ""}</DropdownMenuLabel>
+    {s.presets.map((p, i) => (
+      <PresetItem key={`${p.group}:${p.name}`} heading={p.group !== s.presets[i - 1]?.group ? p.group : null}>
+        <DropdownMenuItem onSelect={() => v.setPreset(i)}>
+          <Check className={cn(s.preset !== i && "opacity-0")} />
+          {p.name}
+          {p.window && <span className="ml-auto text-xs text-muted-foreground tabular">{p.window.width}/{p.window.center}</span>}
+          {i < 9 && <DropdownMenuShortcut className="ml-2">{i + 1}</DropdownMenuShortcut>}
+        </DropdownMenuItem>
+      </PresetItem>
+    ))}
+    <DropdownMenuSeparator />
+    {saveScope && (
+      <DropdownMenuItem
+        onSelect={() => {
+          const w = v.currentWindow();
+          const shown = String(s.meta?.["00080060"]?.Value?.[0] ?? "").trim() || null;
+          if (w) setNaming({ ...w, label: "", modality: shown, shown });
+          else toast("This image has no window to save");
+        }}
+      >
+        <Plus /> Save current window…
+      </DropdownMenuItem>
+    )}
+    <DropdownMenuItem asChild>
+      <a href={href.settings("presets")} target="_blank" rel="noopener">
+        <Settings2 /> Manage presets…
+      </a>
+    </DropdownMenuItem>
+    <DropdownMenuSeparator />
+    <DropdownMenuItem onSelect={() => v.toggleInvert()}>
+      <SunMoon /> Invert <Check className={cn("ml-auto", !s.invert && "opacity-0")} />
+      <DropdownMenuShortcut>I</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    </>
+    ),
+    measure: (
+    <>
+    <DropdownMenuLabel>Measurements</DropdownMenuLabel>
+    {MEASURE.map((m) => (
+      <DropdownMenuItem key={m.tool} onSelect={() => v.useTool(m.tool)} className={cn(s.tool === m.tool && "bg-selection-soft")}>
+        <m.Icon /> {m.label}
+        <DropdownMenuShortcut>{m.key}</DropdownMenuShortcut>
+      </DropdownMenuItem>
+    ))}
+    <DropdownMenuSeparator />
+    <DropdownMenuItem disabled={!s.selected} onSelect={deleteSelected}>
+      <Trash2 /> Remove the selected <DropdownMenuShortcut>Del</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    <DropdownMenuItem onSelect={clearMeasurements}>
+      <Eraser /> Remove all <DropdownMenuShortcut>⇧ Del</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    </>
+    ),
+    rotate: (
+    <>
+    <DropdownMenuItem onSelect={() => v.rotate(90)}>
+      <RotateCw /> Rotate right 90° <DropdownMenuShortcut>R</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => v.rotate(-90)}>
+      <RotateCcw /> Rotate left 90° <DropdownMenuShortcut>⇧ R</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => v.flip("horizontal")}>
+      <ArrowLeftRight /> Flip horizontal <DropdownMenuShortcut>H</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => v.flip("vertical")}>
+      <ArrowUpDown /> Flip vertical <DropdownMenuShortcut>V</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    </>
+    ),
+    add: (
+    <>
+    <DropdownMenuLabel>Add a viewport</DropdownMenuLabel>
+    {(["axial", "sagittal", "coronal"] as const).map((plane) => (
+      <DropdownMenuItem key={plane} disabled={!s.canMpr} onSelect={() => v.addView({ plane })}>
+        <Axis3d />
+        This series, {plane}
+      </DropdownMenuItem>
+    ))}
+    <DropdownMenuItem disabled={!s.canMpr} onSelect={() => v.addView({ plane: "3d" })}>
+      <Box />
+      <div className="flex flex-col">
+        <span>This series, in 3D</span>
+        <span className="text-xs text-muted-foreground">Drag to turn it; bone, muscle, vessels, lung, skin, MIP</span>
+      </div>
+    </DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => v.addView({ nextSeries: true })}>
+      <SquarePlus /> The next series of the study
+    </DropdownMenuItem>
+    {!s.canMpr && s.mprBlocked && <div className="px-2 pb-1.5 text-xs text-muted-foreground">{s.mprBlocked}.</div>}
+    </>
+    ),
+    views: (
+    <>
+    <DropdownMenuLabel>How many viewports</DropdownMenuLabel>
+    <div className="grid grid-cols-3 gap-1 p-1">
+      {LAYOUTS.map((l, i) => (
+        <DropdownMenuItem
+          key={l.name}
+          aria-label={`Layout ${l.name}`}
+          onSelect={() => v.setLayout(i)}
+          className={cn("flex flex-col items-center gap-1 rounded-md p-2 text-[11px] text-muted-foreground", !mpr && s.layout === i && "bg-selection-soft text-selection")}
+        >
+          <span className="grid h-7 w-9 gap-0.5" style={{ gridTemplateColumns: `repeat(${l.cols}, 1fr)`, gridTemplateRows: `repeat(${l.rows}, 1fr)` }}>
+            {Array.from({ length: l.cols * l.rows }, (_, j) => (
+              <span key={j} className="rounded-[2px] border border-current" />
+            ))}
+          </span>
+          {l.name}
+        </DropdownMenuItem>
+      ))}
+    </div>
+    <DropdownMenuSeparator />
+    <DropdownMenuLabel>Planes</DropdownMenuLabel>
+    <DropdownMenuItem disabled={!mpr && !s.canMpr} onSelect={() => (mpr ? v.exitMpr() : startMpr())}>
+      <Axis3d />
+      <div className="flex flex-col">
+        <span>{mpr ? "Leave the 3 planes" : "3 planes with crosshairs"}</span>
+        <span className="text-xs text-muted-foreground">{s.mprBlocked && !mpr ? s.mprBlocked : "Axial, sagittal, coronal and a MIP of this series"}</span>
+      </div>
+      <DropdownMenuShortcut>X</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    <div className="px-2 pb-1.5 text-xs text-muted-foreground">Any viewport can also show another plane, or 3D: use the plane menu at its bottom.</div>
+    <DropdownMenuSeparator />
+    <DropdownMenuCheckboxItem checked={s.linked} disabled={mpr || s.cells.length < 2} onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => v.setLinked(on)}>
+      <div className="flex flex-col">
+        <span>Scroll the viewports together</span>
+        <span className="text-xs text-muted-foreground">Each one follows to the same slice position</span>
+      </div>
+      <DropdownMenuShortcut>S</DropdownMenuShortcut>
+    </DropdownMenuCheckboxItem>
+    <DropdownMenuSeparator />
+    <DropdownMenuCheckboxItem
+      checked={renderingMode() === "cpu"}
+      onCheckedChange={(on) => {
+        setRenderingMode(on ? "cpu" : "gpu");
+        location.reload();
+      }}
+    >
+      <div className="flex flex-col">
+        <span>Software rendering</span>
+        <span className="text-xs text-muted-foreground">Without WebGL, if images stay blank in this browser; no 3 planes then</span>
+      </div>
+    </DropdownMenuCheckboxItem>
+    </>
+    ),
+    more: (
+    <>
+    <DropdownMenuCheckboxItem checked={tags} onCheckedChange={setTags}>
+      <Tags /> DICOM tags <DropdownMenuShortcut>T</DropdownMenuShortcut>
+    </DropdownMenuCheckboxItem>
+    <DropdownMenuCheckboxItem checked={s.overlays} onCheckedChange={(on) => v.setOverlays(on)}>
+      <Info /> Text on the images <DropdownMenuShortcut>O</DropdownMenuShortcut>
+    </DropdownMenuCheckboxItem>
+    <DropdownMenuSeparator />
+    <DropdownMenuItem onSelect={() => v.exportImage()}>
+      <ImageDown /> This view as PNG
+    </DropdownMenuItem>
+    <DropdownMenuItem asChild disabled={!s.instanceFile}>
+      <DownloadLink path={s.instanceFile}>
+        <Download /> This image as DICOM
+      </DownloadLink>
+    </DropdownMenuItem>
+    <DropdownMenuSeparator />
+    {document.fullscreenEnabled && <DropdownMenuItem onSelect={toggleFullscreen}>
+      {fullscreen ? <Minimize /> : <Maximize />} {fullscreen ? "Leave full screen" : "Full screen"} <DropdownMenuShortcut>F</DropdownMenuShortcut>
+    </DropdownMenuItem>}
+    <DropdownMenuItem onSelect={() => setHelp(true)}>
+      {touch ? <Pointer /> : <Keyboard />} {touch ? "Touch gestures" : "Keyboard and mouse"} <DropdownMenuShortcut>?</DropdownMenuShortcut>
+    </DropdownMenuItem>
+    </>
+    ),
+  };
+  const windowMenu = s && v && menus && (
+    <ToolMenu label="Window" menuLabel="Window presets" Icon={Contrast} shortcut="W" active={s.tool === "windowLevel"} onClick={() => v.useTool("windowLevel")}>
+      {menus.window}
+    </ToolMenu>
+  );
+  const measureMenu = s && v && menus && (
+    <ToolMenu
+      label={lastMeasure.short}
+      menuLabel="Measurements"
+      tip={`${lastMeasure.label}: ${lastMeasure.hint}`}
+      Icon={lastMeasure.Icon}
+      shortcut={lastMeasure.key}
+      active={!!measuring}
+      onClick={() => v.useTool(lastMeasure.tool)}
+    >
+      {menus.measure}
+    </ToolMenu>
+  );
+  // the tools a phone keeps behind one button, which shows the one in use
+  const moving: { tool: ToolName; label: string; Icon: typeof Ruler }[] = [
+    { tool: "pan", label: "Pan", Icon: Move },
+    { tool: "zoom", label: "Zoom", Icon: ZoomIn },
+    { tool: "magnify", label: "Magnifier", Icon: ScanSearch },
+    ...(mpr ? [{ tool: "crosshairs" as const, label: "Crosshairs", Icon: Crosshair }] : []),
+  ];
+  const inUse = moving.find((m) => m.tool === s?.tool);
+  const phoneTools = s && v && menus && (
+    <>
+      <ToolBtn label="Series" Icon={PanelLeft} active={browser} onClick={() => setBrowser(!browser)} />
+      <ToolBtn label="Scroll" Icon={GalleryVerticalEnd} active={s.tool === "scroll"} onClick={() => v.useTool("scroll")} />
+      {windowMenu}
+      {measureMenu}
+      <ToolMenu label="Views" menuLabel="Views: how many, and which planes" Icon={LayoutGrid} active={mpr}>
+        {menus.views}
+        <DropdownMenuCheckboxItem checked={s.referenceLines} disabled={mpr || s.cells.length < 2} onCheckedChange={(on) => v.setReferenceLines(on)}>
+          <div className="flex flex-col">
+            <span>Reference lines</span>
+            <span className="text-xs text-muted-foreground">Where the active image cuts the others</span>
+          </div>
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        {menus.add}
+      </ToolMenu>
+      <ToolMenu label={inUse?.label ?? "Tools"} menuLabel="Tools: move, turn, mark, play" Icon={inUse?.Icon ?? SlidersHorizontal} active={!!inUse}>
+        {moving.map((m) => (
+          <DropdownMenuItem key={m.tool} onSelect={() => v.useTool(m.tool)} className={cn(s.tool === m.tool && "bg-selection-soft")}>
+            <m.Icon /> {m.label}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        {menus.rotate}
+        <DropdownMenuItem onSelect={() => v.reset()}>
+          <RotateCcw /> Reset the view
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => v.cine()}>
+          {s.playing ? <Pause /> : <Play />} {s.playing ? "Stop" : "Play the series"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={markKey}>
+          <Star className={cn(s.key && "fill-current text-amber-400")} /> {s.key === "pending" ? "Unmark this key image" : "Mark as a key image"}
+        </DropdownMenuItem>
+        {s.keys.length > 0 && (
+          <DropdownMenuCheckboxItem checked={keysOpen} onCheckedChange={setKeysOpen}>
+            The study's key images ({s.keys.length})
+          </DropdownMenuCheckboxItem>
+        )}
+        {s.segmentations.length > 0 && (
+          <DropdownMenuCheckboxItem checked={segments} onCheckedChange={setSegments}>
+            Segmentations
+          </DropdownMenuCheckboxItem>
+        )}
+      </ToolMenu>
+    </>
+  );
+  const back = (
+    <Tip label="Back to the studies">
+      <a href={href.studies(null, studyId)} className="mr-1 flex h-12 shrink-0 items-center gap-2 rounded-md px-2 hover:bg-accent compact:mr-0 compact:w-11 compact:justify-center" aria-label="Back to the studies">
+        <ArrowLeft className="size-4 text-muted-foreground compact:size-5" />
+        <Logo className="size-5 compact:hidden" />
+      </a>
+    </Tip>
+  );
+  const protocolMenu = s && <ProtocolMenu plans={protocols} active={protocol} onApply={applyPlan} state={s} ctx={ctx} mine={mine} onSaved={refreshMine} />;
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground">
-      {/* the tools wrap on a wide screen; on a narrow one they stay on one line, scrolled sideways */}
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-0.5 border-b bg-card px-2 py-1 max-md:flex-nowrap max-md:overflow-x-auto max-md:[&>*]:shrink-0">
-        <Tip label="Back to the studies">
-          <a href={href.studies(null, studyId)} className="mr-1 flex h-12 shrink-0 items-center gap-2 rounded-md px-2 hover:bg-accent" aria-label="Back to the studies">
-            <ArrowLeft className="size-4 text-muted-foreground" />
-            <Logo className="size-5" />
-          </a>
-        </Tip>
+      {compact ? (
+        // a phone: whose study it is and the seldom used at the top, the tools under the thumb;
+        // on its side, where the height is what lacks, all in one line
+        <header className="flex h-12 shrink-0 items-center gap-0.5 border-b bg-card px-1 short:[&_button]:h-11">
+          {back}
+          <div className="mr-auto min-w-0 short:max-w-40">
+            <div className="truncate text-sm font-medium">{study ? personName(study.PatientMainDicomTags.PatientName) : ""}</div>
+            <div className="truncate text-xs text-muted-foreground">{study ? [formatDate(study.MainDicomTags.StudyDate), study.MainDicomTags.StudyDescription].filter(Boolean).join(" · ") : ""}</div>
+          </div>
+          {!upright && phoneTools}
+          {protocolMenu}
+          {menus && (
+            <ToolMenu label="More" menuLabel="More: tags, text, export" Icon={Ellipsis}>
+              {menus.more}
+            </ToolMenu>
+          )}
+        </header>
+      ) : (
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-0.5 border-b bg-card px-2 py-1">
+        {back}
         <ToolBtn label="Series" Icon={PanelLeft} active={browser} onClick={() => setBrowser(!browser)} />
-        {s && <ProtocolMenu plans={protocols} active={protocol} onApply={applyPlan} state={s} ctx={ctx} mine={mine} onSaved={refreshMine} />}
+        {protocolMenu}
         <Sep />
 
-        {s && v && (
+        {s && v && menus && (
           <>
-            <ToolMenu label="Window" menuLabel="Window presets" Icon={Contrast} shortcut="W" active={s.tool === "windowLevel"} onClick={() => v.useTool("windowLevel")}>
-              <DropdownMenuLabel>Window presets{s.meta?.["00080060"]?.Value?.[0] ? ` for ${s.meta["00080060"].Value[0]}` : ""}</DropdownMenuLabel>
-              {s.presets.map((p, i) => (
-                <PresetItem key={`${p.group}:${p.name}`} heading={p.group !== s.presets[i - 1]?.group ? p.group : null}>
-                  <DropdownMenuItem onSelect={() => v.setPreset(i)}>
-                    <Check className={cn(s.preset !== i && "opacity-0")} />
-                    {p.name}
-                    {p.window && <span className="ml-auto text-xs text-muted-foreground tabular">{p.window.width}/{p.window.center}</span>}
-                    {i < 9 && <DropdownMenuShortcut className="ml-2">{i + 1}</DropdownMenuShortcut>}
-                  </DropdownMenuItem>
-                </PresetItem>
-              ))}
-              <DropdownMenuSeparator />
-              {saveScope && (
-                <DropdownMenuItem
-                  onSelect={() => {
-                    const w = v.currentWindow();
-                    const shown = String(s.meta?.["00080060"]?.Value?.[0] ?? "").trim() || null;
-                    if (w) setNaming({ ...w, label: "", modality: shown, shown });
-                    else toast("This image has no window to save");
-                  }}
-                >
-                  <Plus /> Save current window…
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem asChild>
-                <a href={href.settings("presets")} target="_blank" rel="noopener">
-                  <Settings2 /> Manage presets…
-                </a>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => v.toggleInvert()}>
-                <SunMoon /> Invert <Check className={cn("ml-auto", !s.invert && "opacity-0")} />
-                <DropdownMenuShortcut>I</DropdownMenuShortcut>
-              </DropdownMenuItem>
-            </ToolMenu>
+            {windowMenu}
             <ToolBtn
               label="Scroll"
               tip="Scroll: drag up or down to go through the images (the wheel always does)"
@@ -539,44 +797,10 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
             <Sep />
             {/* the measurements in one button: it takes up the last one chosen, its menu has them
                 all; each keeps its key. Selected ones are removed from the bar over the images. */}
-            <ToolMenu
-              label={lastMeasure.short}
-              menuLabel="Measurements"
-              tip={`${lastMeasure.label}: ${lastMeasure.hint}`}
-              Icon={lastMeasure.Icon}
-              shortcut={lastMeasure.key}
-              active={!!measuring}
-              onClick={() => v.useTool(lastMeasure.tool)}
-            >
-              <DropdownMenuLabel>Measurements</DropdownMenuLabel>
-              {MEASURE.map((m) => (
-                <DropdownMenuItem key={m.tool} onSelect={() => v.useTool(m.tool)} className={cn(s.tool === m.tool && "bg-selection-soft")}>
-                  <m.Icon /> {m.label}
-                  <DropdownMenuShortcut>{m.key}</DropdownMenuShortcut>
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={!s.selected} onSelect={deleteSelected}>
-                <Trash2 /> Remove the selected <DropdownMenuShortcut>Del</DropdownMenuShortcut>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={clearMeasurements}>
-                <Eraser /> Remove all <DropdownMenuShortcut>⇧ Del</DropdownMenuShortcut>
-              </DropdownMenuItem>
-            </ToolMenu>
+            {measureMenu}
             <Sep />
             <ToolMenu label="Rotate" menuLabel="Rotate and flip" tip="Rotate right 90°" Icon={RotateCw} shortcut="R" onClick={() => v.rotate(90)}>
-              <DropdownMenuItem onSelect={() => v.rotate(90)}>
-                <RotateCw /> Rotate right 90° <DropdownMenuShortcut>R</DropdownMenuShortcut>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => v.rotate(-90)}>
-                <RotateCcw /> Rotate left 90° <DropdownMenuShortcut>⇧ R</DropdownMenuShortcut>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => v.flip("horizontal")}>
-                <ArrowLeftRight /> Flip horizontal <DropdownMenuShortcut>H</DropdownMenuShortcut>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => v.flip("vertical")}>
-                <ArrowUpDown /> Flip vertical <DropdownMenuShortcut>V</DropdownMenuShortcut>
-              </DropdownMenuItem>
+              {menus.rotate}
             </ToolMenu>
             <ToolBtn label="Reset" tip="Reset the view: fit, no rotation, default window" Icon={RotateCcw} shortcut="0" onClick={() => v.reset()} />
             <Sep />
@@ -590,76 +814,10 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
               disabled={!mpr && !s.canAdd}
               onClick={() => v.addView()}
             >
-              <DropdownMenuLabel>Add a viewport</DropdownMenuLabel>
-              {(["axial", "sagittal", "coronal"] as const).map((plane) => (
-                <DropdownMenuItem key={plane} disabled={!s.canMpr} onSelect={() => v.addView({ plane })}>
-                  <Axis3d />
-                  This series, {plane}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuItem disabled={!s.canMpr} onSelect={() => v.addView({ plane: "3d" })}>
-                <Box />
-                <div className="flex flex-col">
-                  <span>This series, in 3D</span>
-                  <span className="text-xs text-muted-foreground">Drag to turn it; bone, muscle, vessels, lung, skin, MIP</span>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => v.addView({ nextSeries: true })}>
-                <SquarePlus /> The next series of the study
-              </DropdownMenuItem>
-              {!s.canMpr && s.mprBlocked && <div className="px-2 pb-1.5 text-xs text-muted-foreground">{s.mprBlocked}.</div>}
+              {menus.add}
             </ToolMenu>
             <ToolMenu label="Views" menuLabel="Views: how many, and which planes" Icon={LayoutGrid}>
-              <DropdownMenuLabel>How many viewports</DropdownMenuLabel>
-              <div className="grid grid-cols-3 gap-1 p-1">
-                {LAYOUTS.map((l, i) => (
-                  <DropdownMenuItem
-                    key={l.name}
-                    aria-label={`Layout ${l.name}`}
-                    onSelect={() => v.setLayout(i)}
-                    className={cn("flex flex-col items-center gap-1 rounded-md p-2 text-[11px] text-muted-foreground", !mpr && s.layout === i && "bg-selection-soft text-selection")}
-                  >
-                    <span className="grid h-7 w-9 gap-0.5" style={{ gridTemplateColumns: `repeat(${l.cols}, 1fr)`, gridTemplateRows: `repeat(${l.rows}, 1fr)` }}>
-                      {Array.from({ length: l.cols * l.rows }, (_, j) => (
-                        <span key={j} className="rounded-[2px] border border-current" />
-                      ))}
-                    </span>
-                    {l.name}
-                  </DropdownMenuItem>
-                ))}
-              </div>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>Planes</DropdownMenuLabel>
-              <DropdownMenuItem disabled={!mpr && !s.canMpr} onSelect={() => (mpr ? v.exitMpr() : startMpr())}>
-                <Axis3d />
-                <div className="flex flex-col">
-                  <span>{mpr ? "Leave the 3 planes" : "3 planes with crosshairs"}</span>
-                  <span className="text-xs text-muted-foreground">{s.mprBlocked && !mpr ? s.mprBlocked : "Axial, sagittal, coronal and a MIP of this series"}</span>
-                </div>
-                <DropdownMenuShortcut>X</DropdownMenuShortcut>
-              </DropdownMenuItem>
-              <div className="px-2 pb-1.5 text-xs text-muted-foreground">Any viewport can also show another plane, or 3D: use the plane menu at its bottom.</div>
-              <DropdownMenuSeparator />
-              <DropdownMenuCheckboxItem checked={s.linked} disabled={mpr || s.cells.length < 2} onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => v.setLinked(on)}>
-                <div className="flex flex-col">
-                  <span>Scroll the viewports together</span>
-                  <span className="text-xs text-muted-foreground">Each one follows to the same slice position</span>
-                </div>
-                <DropdownMenuShortcut>S</DropdownMenuShortcut>
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuCheckboxItem
-                checked={renderingMode() === "cpu"}
-                onCheckedChange={(on) => {
-                  setRenderingMode(on ? "cpu" : "gpu");
-                  location.reload();
-                }}
-              >
-                <div className="flex flex-col">
-                  <span>Software rendering</span>
-                  <span className="text-xs text-muted-foreground">Without WebGL, if images stay blank in this browser; no 3 planes then</span>
-                </div>
-              </DropdownMenuCheckboxItem>
+              {menus.views}
             </ToolMenu>
             <ToolBtn
               label={s.loadingVolume ? "Loading…" : "3 planes"}
@@ -713,35 +871,17 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
             </div>
             <div className="min-[1600px]:hidden">
               <ToolMenu label="More" menuLabel="More: tags, text, export, full screen, keys" Icon={Ellipsis}>
-                <DropdownMenuCheckboxItem checked={tags} onCheckedChange={setTags}>
-                  <Tags /> DICOM tags <DropdownMenuShortcut>T</DropdownMenuShortcut>
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem checked={s.overlays} onCheckedChange={(on) => v.setOverlays(on)}>
-                  <Info /> Text on the images <DropdownMenuShortcut>O</DropdownMenuShortcut>
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => v.exportImage()}>
-                  <ImageDown /> This view as PNG
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild disabled={!s.instanceFile}>
-                  <DownloadLink path={s.instanceFile}>
-                    <Download /> This image as DICOM
-                  </DownloadLink>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={toggleFullscreen}>
-                  {fullscreen ? <Minimize /> : <Maximize />} {fullscreen ? "Leave full screen" : "Full screen"} <DropdownMenuShortcut>F</DropdownMenuShortcut>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setHelp(true)}>
-                  <Keyboard /> Keyboard and mouse <DropdownMenuShortcut>?</DropdownMenuShortcut>
-                </DropdownMenuItem>
+                {menus.more}
               </ToolMenu>
             </div>
           </>
         )}
       </header>
+      )}
 
       <div className="relative flex min-h-0 flex-1">
+        {/* a tap beside the series list puts it away */}
+        {compact && browser && <button type="button" aria-label="Close the series" className="absolute inset-0 z-10 bg-black/50" onClick={() => setBrowser(false)} />}
         {browser && study && (
           <StudyBrowser
             study={study}
@@ -764,7 +904,7 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
               setProtocol(null);
               v?.showSeries(id);
               // over the images on a narrow screen: out of the way once a series is chosen
-              if (matchMedia("(max-width: 767px)").matches) setBrowser(false);
+              if (matches(COMPACT)) setBrowser(false);
             }}
           />
         )}
@@ -793,8 +933,14 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
         )}
       </div>
 
+      {upright && phoneTools && (
+        <nav aria-label="Tools" className="flex h-14 shrink-0 items-center border-t bg-card px-1 [&>*]:flex-1 [&>*]:justify-center">
+          {phoneTools}
+        </nav>
+      )}
+
       <Sheet open={tags} onOpenChange={setTags} modal={false}>
-        <SheetContent className="w-full gap-0 sm:w-[480px] sm:max-w-[480px]" onInteractOutside={(e) => e.preventDefault()}>
+        <SheetContent className="w-full gap-0 sm:w-[480px] sm:max-w-[480px]" onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => touch && e.preventDefault()}>
           <SheetHeader className="border-b">
             <SheetTitle>DICOM tags</SheetTitle>
             <SheetDescription>The image shown in the active viewport</SheetDescription>
@@ -819,7 +965,7 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
       </Sheet>
 
       <Dialog open={naming !== null} onOpenChange={(open) => !open && setNaming(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="sm:max-w-sm">
           <form
             className="grid gap-4"
             onSubmit={(e) => {
@@ -862,17 +1008,15 @@ export function ViewerPage({ study: studyId, series: seriesId, compare }: { stud
         </DialogContent>
       </Dialog>
       <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Keyboard and mouse</DialogTitle>
-            <DialogDescription>The keys act on the active viewport, the one framed in blue.</DialogDescription>
+            <DialogTitle>{touch ? "Touch gestures" : "Keyboard and mouse"}</DialogTitle>
+            <DialogDescription>{touch ? "They act on the viewport touched." : "The keys act on the active viewport, the one framed in blue."}</DialogDescription>
           </DialogHeader>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-            {SHORTCUTS.map(([k, what]) => (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm max-sm:gap-x-4">
+            {(touch ? GESTURES : SHORTCUTS).map(([k, what]) => (
               <div key={k} className="contents">
-                <dt>
-                  <Kbd>{k}</Kbd>
-                </dt>
+                <dt className="max-w-32 font-medium">{touch ? k : <Kbd>{k}</Kbd>}</dt>
                 <dd className="text-muted-foreground">{what}</dd>
               </div>
             ))}

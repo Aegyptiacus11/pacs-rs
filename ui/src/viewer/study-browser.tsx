@@ -149,7 +149,7 @@ export function StudyBrowser({
   const toggle = (id: string) => setOpen((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r bg-card max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:w-72 max-md:max-w-[85vw] max-md:shadow-xl">
+    <aside className="flex w-60 shrink-0 flex-col border-r bg-card compact:absolute compact:inset-y-0 compact:left-0 compact:z-20 compact:w-72 compact:max-w-[85vw] compact:shadow-xl">
       <div className="border-b px-3 py-2.5">
         <div className="truncate text-sm font-semibold">{personName(p.PatientName)}</div>
         <div className="truncate text-xs text-muted-foreground">{[p.PatientID, sexAge(p.PatientSex, p.PatientBirthDate)].filter(Boolean).join(" · ")}</div>
@@ -160,7 +160,7 @@ export function StudyBrowser({
           const isOpen = open.has(s.ID);
           return (
             <div key={s.ID} className="border-b">
-              <button onClick={() => toggle(s.ID)} className="flex w-full items-center gap-1.5 px-2 py-2 text-left hover:bg-accent">
+              <button onClick={() => toggle(s.ID)} className="flex w-full items-center gap-1.5 px-2 py-2 text-left hover:bg-accent pointer-coarse:py-3">
                 {isOpen ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-xs">

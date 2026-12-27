@@ -98,7 +98,7 @@ export function ProtocolMenu({
                 )}
               >
                 <LayoutTemplate className="size-5" strokeWidth={1.6} />
-                <span className="flex max-w-32 items-center gap-0.5 truncate text-[10.5px] leading-none">
+                <span className="flex max-w-32 items-center gap-0.5 truncate compact:max-w-20 text-[10.5px] leading-none">
                   <span className="truncate">{current?.protocol.name ?? "Protocol"}</span> <ChevronDown className="size-2.5 shrink-0" />
                 </span>
               </button>
@@ -175,7 +175,7 @@ export function ProtocolMenu({
                       type="button"
                       aria-pressed={on}
                       onClick={() => setModalities((list) => (on ? list.filter((x) => x !== m) : [...list, m]))}
-                      className={cn("h-7 rounded-md border px-2.5 font-mono text-xs", on ? "border-selection bg-selection-soft text-selection" : "text-muted-foreground hover:bg-accent")}
+                      className={cn("h-7 rounded-md border px-2.5 font-mono pointer-coarse:h-9 text-xs", on ? "border-selection bg-selection-soft text-selection" : "text-muted-foreground hover:bg-accent")}
                     >
                       {m}
                     </button>

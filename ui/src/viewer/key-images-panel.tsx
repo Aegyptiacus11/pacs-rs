@@ -30,7 +30,7 @@ export function KeyImagesPanel({ viewer, keys, onClose }: { viewer: Viewer; keys
     }
   }
   return (
-    <section aria-label="Key images" className="absolute top-2 right-2 z-20 flex max-h-[calc(100%-1rem)] w-72 flex-col rounded-lg border bg-popover/95 text-sm shadow-lg backdrop-blur">
+    <section aria-label="Key images" className="absolute top-2 right-2 z-20 flex max-h-[calc(100%-1rem)] w-72 flex-col max-md:top-auto max-md:bottom-2 max-md:left-2 max-md:max-h-[45%] max-md:w-auto rounded-lg border bg-popover/95 text-sm shadow-lg backdrop-blur">
       <div className="flex items-center justify-between border-b py-1.5 pr-1.5 pl-3">
         <h2 className="font-medium">Key images</h2>
         <Button variant="ghost" size="icon-sm" aria-label="Close the key images" onClick={onClose}>
@@ -40,7 +40,7 @@ export function KeyImagesPanel({ viewer, keys, onClose }: { viewer: Viewer; keys
       <ul aria-label="Key images of the study" className="min-h-0 overflow-y-auto p-1.5">
         {keys.map((k) => (
           <li key={k.id} className="flex items-center gap-1">
-            <button className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-accent" onClick={() => viewer.goToKey(k.id)} title="Show it">
+            <button className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-accent pointer-coarse:py-2" onClick={() => viewer.goToKey(k.id)} title="Show it">
               <Star className={cn("size-3.5 shrink-0", k.saved ? "fill-current text-amber-400" : "text-amber-400")} />
               <span className="truncate">{k.label}</span>
             </button>

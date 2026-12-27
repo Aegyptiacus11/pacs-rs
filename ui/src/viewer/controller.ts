@@ -54,6 +54,7 @@ import {
   Enums as ToolEnums,
   utilities as toolUtilities,
 } from "@cornerstonejs/tools";
+import { matches, TOUCH } from "@/lib/media";
 import { api, formatDate, formatTime, HttpError, personName, sexAge, WEB } from "@/lib/api";
 import { first, num, tag } from "@/lib/pixels";
 import { authFetch, authHeaders, videosReady } from "@/lib/session";
@@ -943,6 +944,12 @@ export class Viewer {
     const masks = Object.assign(document.createElement("canvas"), { className: "cell-masks" });
     wrap.append(element, masks, contours, bar, ...Object.values(ov), scale, note, menus);
     if (group !== "mpr") menus.append(remove);
+    // a finger does not hover: on a touch screen this shows them, and puts them away
+    const more = Object.assign(document.createElement("button"), { type: "button", className: "cell-more", textContent: "⋯" });
+    more.setAttribute("aria-label", "This view: plane, window");
+    more.setAttribute("aria-expanded", "false");
+    more.addEventListener("click", () => more.setAttribute("aria-expanded", String(wrap.classList.toggle("menus-open"))));
+    if (menus.childElementCount) wrap.append(more);
     this.grid.insertBefore(wrap, before ?? null);
     const id = `vp${++this.cellIds}-${kind}${orientation ? `-${orientation}` : ""}`;
     this.engine.enableElement({
@@ -972,7 +979,7 @@ export class Viewer {
     slabSelect.addEventListener("change", () => this.setSlab(Number(slabSelect.value), cell));
     planeSelect.addEventListener("change", () => this.setPlane(PLANES[Number(planeSelect.value)].plane, cell));
     remove.addEventListener("click", () => this.removeView(cell));
-    for (const s of [presetSelect, slabSelect, planeSelect, remove]) s.addEventListener("pointerdown", (e) => e.stopPropagation());
+    for (const s of [presetSelect, slabSelect, planeSelect, remove, more]) s.addEventListener("pointerdown", (e) => e.stopPropagation());
     wrap.addEventListener("pointerdown", () => this.activate(cell.i), true);
     this.lens(cell);
     wrap.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1354,7 +1361,13 @@ export class Viewer {
     this.cells.forEach((c) => c.wrap.classList.toggle("active", c.i === this.current && this.cells.length > 1));
   }
 
+  private upright() {
+    return this.grid.clientHeight > this.grid.clientWidth * 1.2;
+  }
+
   private setGrid(cols: number, rows: number) {
+    // three across a screen held upright would be slivers: three down it
+    if (cols === 3 && this.upright()) [cols, rows] = [rows, cols];
     this.grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
     this.grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
   }
@@ -1487,9 +1500,11 @@ export class Viewer {
     for (const cell of this.cells) this.dropCell(cell);
     this.cells = [];
     this.current = 0;
+    // two side by side go one over the other on a screen held upright
+    if (LAYOUTS[layout].cols === 2 && LAYOUTS[layout].rows === 1 && this.upright()) layout = LAYOUTS.findIndex((l) => l.cols === 1 && l.rows === 2);
     await this.setLayout(layout, false);
     await Promise.all(this.cells.map((cell, i) => (series[i] ? this.show(cell, series[i]!) : null)));
-    for (const cell of this.cells) if (!series[cell.i]) cell.note.textContent = "Drop a series here";
+    for (const cell of this.cells) if (!series[cell.i]) cell.note.textContent = matches(TOUCH) ? "Tap here, then choose a series" : "Drop a series here";
     this.setLinked(linked);
     if (mpr) await this.enterMpr();
     this.cells[0]?.wrap.focus();
