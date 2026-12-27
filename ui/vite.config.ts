@@ -19,9 +19,9 @@ export default defineConfig({
   server: {
     proxy: {
       "/config.json": { target: server, rewrite: () => "/ui/config.json" },
-      "/api/protocols": { target: server, rewrite: (path) => `/ui${path}` },
-      "/api/annotations": { target: server, rewrite: (path) => `/ui${path}` },
-      "^/(studies|series|instances|patients|tools|healthz|dicom-web)": server,
+      // the page asks relative to itself, and it is served under /ui/
+      "/api/": { target: server, rewrite: (path) => `/ui${path}` },
+      "^/(ui/api|studies|series|instances|patients|tools|jobs|modalities|statistics|changes|healthz|dicom-web|auth)(/|$|\\?)": server,
     },
   },
 });
