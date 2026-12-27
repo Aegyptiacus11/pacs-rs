@@ -77,9 +77,10 @@ pub struct WorklistSummary {
     pub by_modality: Vec<(String, i64)>,
 }
 
-/// The choices the filters offer, with how many studies each has, over every study (or one
-/// patient's): modalities, sexes (as in [`WorklistQuery::sexes`]), study dates and the
-/// patients' ages at the study (whole years, as text) and the studies' labels.
+/// The choices the filters offer, with how many studies choosing each would find: the other
+/// filters kept, its own left aside (or every other modality would say 0 once one is
+/// chosen). Modalities, sexes (as in [`WorklistQuery::sexes`]), study dates, the patients'
+/// ages at the study (whole years, as text) and the studies' labels.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct WorklistFacets {
     pub modalities: Vec<(String, i64)>,
@@ -87,6 +88,39 @@ pub struct WorklistFacets {
     pub dates: Vec<(String, i64)>,
     pub ages: Vec<(String, i64)>,
     pub labels: Vec<(String, i64)>,
+}
+
+/// What the studies chosen are made of, for charts. A value the files leave out is counted
+/// under `""`, so that every list adds up to the whole.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WorklistStatistics {
+    pub patients: i64,
+    pub studies: i64,
+    pub series: i64,
+    pub instances: i64,
+    /// Bytes of their files as stored.
+    pub bytes: i64,
+    /// Patients of each sex: `F`, `M`, `O` for anything else they carry.
+    pub sexes: Vec<(String, i64)>,
+    /// Studies by the patient's age then, in whole years.
+    pub ages: Vec<(String, i64)>,
+    /// Studies by year, `YYYY`.
+    pub years: Vec<(String, i64)>,
+    /// Studies with a series from each manufacturer, the most first; one from two scanners
+    /// counts for both.
+    pub manufacturers: Vec<(String, i64)>,
+    /// What each modality takes, the most studies first.
+    pub modalities: Vec<ModalityShare>,
+    /// Files received each month, `YYYY-MM` in UTC, and their bytes.
+    pub received: Vec<(String, i64, i64)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModalityShare {
+    pub modality: String,
+    pub studies: i64,
+    pub instances: i64,
+    pub bytes: i64,
 }
 
 pub(crate) enum Arg {
@@ -370,59 +404,211 @@ impl Index {
         })
     }
 
-    /// What the filters can choose, with counts, over every study or one patient's.
-    pub async fn worklist_facets(&self, patient: Option<&str>) -> Result<WorklistFacets, Error> {
-        let scope = |sql: &mut Sql| {
-            let mut and = vec!["st.public_id IS NOT NULL".to_owned()];
-            and.extend(self.seen_clause(sql));
-            if let Some(p) = patient {
-                and.push(format!("st.patient_public_id = {}", sql.text(p)));
-            }
-            and.join(" AND ")
+    /// Which of these studies, by Study Instance UID, are here for this account to see.
+    pub async fn known_studies(&self, uids: &[String]) -> Result<Vec<String>, Error> {
+        if uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut sql = Sql::default();
+        let seen = self
+            .seen_clause(&mut sql)
+            .map_or_else(String::new, |seen| format!(" AND {seen}"));
+        let list: Vec<String> = uids.iter().map(|uid| sql.text(uid)).collect();
+        sql.text = format!(
+            "SELECT st.study_instance_uid AS uid FROM studies st
+              WHERE st.study_instance_uid IN ({}){seen} ORDER BY st.study_instance_uid",
+            list.join(", ")
+        );
+        sql.query()
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|row| Ok(row.try_get("uid")?))
+            .collect()
+    }
+
+    /// `sql` with `text` over the studies `query` chooses, as `chosen`: their UID, their
+    /// patient, their counts and what `more` adds.
+    fn over_chosen(&self, query: &WorklistQuery, more: &str, text: &str) -> Sql {
+        let mut sql = Sql::default();
+        let filter = self.worklist_where(query, &mut sql);
+        sql.text = format!(
+            "WITH chosen AS (SELECT st.study_instance_uid, st.patient_public_id, st.series_count,
+                                    st.instance_count{more} FROM studies st WHERE {filter})
+             {text}"
+        );
+        sql
+    }
+
+    async fn counted(&self, sql: Sql) -> Result<Vec<(String, i64)>, Error> {
+        counts(sql.query().fetch_all(&self.pool).await?)
+    }
+
+    /// What each filter can choose, with how many studies choosing it would find: `query`'s
+    /// other filters kept, its own left aside.
+    pub async fn worklist_facets(&self, query: &WorklistQuery) -> Result<WorklistFacets, Error> {
+        let without = |change: fn(&mut WorklistQuery)| {
+            let mut q = query.clone();
+            change(&mut q);
+            q
         };
-        let mut modalities = Sql::default();
-        let filter = scope(&mut modalities);
-        modalities.text = format!(
-            "SELECT se.modality AS value, count(DISTINCT st.study_instance_uid) AS n
-               FROM series se JOIN studies st ON st.study_instance_uid = se.study_instance_uid
-              WHERE {filter} AND se.modality IS NOT NULL
-              GROUP BY se.modality ORDER BY se.modality"
+        let modalities = self.over_chosen(
+            &without(|q| q.modalities.clear()),
+            "",
+            "SELECT se.modality AS value, count(DISTINCT se.study_instance_uid) AS n
+               FROM series se JOIN chosen c ON c.study_instance_uid = se.study_instance_uid
+              WHERE se.modality IS NOT NULL
+              GROUP BY se.modality ORDER BY se.modality",
         );
-        let mut sexes = Sql::default();
-        let filter = scope(&mut sexes);
-        sexes.text = format!(
-            "SELECT CASE WHEN {sex} IN ('F', 'M') THEN {sex} ELSE 'O' END AS value, count(*) AS n
-               FROM studies st WHERE {filter} GROUP BY 1 ORDER BY 1",
-            sex = self.sex()
+        let sexes = self.over_chosen(
+            &without(|q| q.sexes.clear()),
+            &format!(
+                ", CASE WHEN {sex} IN ('F', 'M') THEN {sex} ELSE 'O' END AS sex",
+                sex = self.sex()
+            ),
+            "SELECT sex AS value, count(*) AS n FROM chosen GROUP BY sex ORDER BY sex",
         );
-        let mut dates = Sql::default();
-        let filter = scope(&mut dates);
-        dates.text = format!(
-            "SELECT st.study_date AS value, count(*) AS n FROM studies st
-              WHERE {filter} AND st.study_date IS NOT NULL AND st.study_date <> ''
-              GROUP BY st.study_date ORDER BY st.study_date"
+        let dates = self.over_chosen(
+            &without(|q| (q.from, q.to) = (None, None)),
+            ", st.study_date",
+            "SELECT study_date AS value, count(*) AS n FROM chosen
+              WHERE study_date IS NOT NULL AND study_date <> ''
+              GROUP BY study_date ORDER BY study_date",
         );
-        let mut ages = Sql::default();
-        let filter = scope(&mut ages);
-        ages.text = format!(
-            "SELECT CAST(a.age AS TEXT) AS value, count(*) AS n
-               FROM (SELECT {age} AS age FROM studies st WHERE {filter}) a
-              WHERE a.age IS NOT NULL GROUP BY a.age ORDER BY a.age",
-            age = self.age()
+        let ages = self.over_chosen(
+            &without(|q| q.ages.clear()),
+            &format!(", {} AS age", self.age()),
+            "SELECT CAST(age AS TEXT) AS value, count(*) AS n FROM chosen
+              WHERE age IS NOT NULL GROUP BY age ORDER BY age",
         );
-        let mut labels = Sql::default();
-        let filter = scope(&mut labels);
-        labels.text = format!(
+        let labels = self.over_chosen(
+            &without(|q| q.labels.clear()),
+            ", st.public_id",
             "SELECT l.label AS value, count(*) AS n
-               FROM labels l JOIN studies st ON st.public_id = l.public_id
-              WHERE {filter} GROUP BY l.label ORDER BY l.label"
+               FROM labels l JOIN chosen c ON c.public_id = l.public_id
+              GROUP BY l.label ORDER BY l.label",
         );
         Ok(WorklistFacets {
-            labels: counts(labels.query().fetch_all(&self.pool).await?)?,
-            modalities: counts(modalities.query().fetch_all(&self.pool).await?)?,
-            sexes: counts(sexes.query().fetch_all(&self.pool).await?)?,
-            dates: counts(dates.query().fetch_all(&self.pool).await?)?,
-            ages: counts(ages.query().fetch_all(&self.pool).await?)?,
+            modalities: self.counted(modalities).await?,
+            sexes: self.counted(sexes).await?,
+            dates: self.counted(dates).await?,
+            ages: self.counted(ages).await?,
+            labels: self.counted(labels).await?,
+        })
+    }
+
+    /// What the studies `query` chooses are made of (its order and paging aside).
+    pub async fn worklist_statistics(
+        &self,
+        query: &WorklistQuery,
+    ) -> Result<WorklistStatistics, Error> {
+        let totals = self.over_chosen(
+            query,
+            "",
+            "SELECT count(*) AS studies, count(DISTINCT patient_public_id) AS patients,
+                    CAST(coalesce(sum(series_count), 0) AS BIGINT) AS series,
+                    CAST(coalesce(sum(instance_count), 0) AS BIGINT) AS instances
+               FROM chosen",
+        );
+        let totals = totals.query().fetch_one(&self.pool).await?;
+
+        // one sex a patient, though their studies may not all say it
+        let sex = self.main_tag("st.patient_main_tags", "PatientSex");
+        let sexes = self.over_chosen(
+            query,
+            &format!(
+                ", CASE WHEN coalesce({sex}, '') = '' THEN ''
+                        WHEN {sex} IN ('F', 'M') THEN {sex} ELSE 'O' END AS sex"
+            ),
+            "SELECT p.sex AS value, count(*) AS n
+               FROM (SELECT max(sex) AS sex FROM chosen GROUP BY patient_public_id) p
+              GROUP BY p.sex ORDER BY n DESC, p.sex",
+        );
+        let ages = self.over_chosen(
+            query,
+            &format!(", {} AS age", self.age()),
+            "SELECT coalesce(CAST(age AS TEXT), '') AS value, count(*) AS n
+               FROM chosen GROUP BY age ORDER BY age",
+        );
+        let years = self.over_chosen(
+            query,
+            ", substr(coalesce(st.study_date, ''), 1, 4) AS year",
+            "SELECT year AS value, count(*) AS n FROM chosen GROUP BY year ORDER BY year",
+        );
+        let maker = self.main_tag("se.main_tags", "Manufacturer");
+        let manufacturers = self.over_chosen(
+            query,
+            "",
+            &format!(
+                "SELECT m.maker AS value, count(DISTINCT m.uid) AS n
+                   FROM (SELECT coalesce({maker}, '') AS maker, se.study_instance_uid AS uid
+                           FROM series se
+                           JOIN chosen c ON c.study_instance_uid = se.study_instance_uid) m
+                  GROUP BY m.maker ORDER BY n DESC, m.maker"
+            ),
+        );
+        let modalities = self.over_chosen(
+            query,
+            "",
+            "SELECT coalesce(se.modality, '') AS value,
+                    count(DISTINCT se.study_instance_uid) AS n, count(*) AS images,
+                    CAST(sum(i.size_bytes) AS BIGINT) AS bytes
+               FROM chosen c
+               JOIN series se ON se.study_instance_uid = c.study_instance_uid
+               JOIN instances i ON i.series_instance_uid = se.series_instance_uid
+              GROUP BY coalesce(se.modality, '') ORDER BY n DESC, value",
+        );
+        let modalities = modalities
+            .query()
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|r| {
+                Ok(ModalityShare {
+                    modality: r.try_get("value")?,
+                    studies: r.try_get("n")?,
+                    instances: r.try_get("images")?,
+                    bytes: r.try_get("bytes")?,
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        let month = match self.dialect {
+            Dialect::Sqlite => "strftime('%Y-%m', i.received_ms / 1000, 'unixepoch')",
+            Dialect::Postgres => {
+                "to_char(to_timestamp(i.received_ms / 1000) AT TIME ZONE 'UTC', 'YYYY-MM')"
+            }
+        };
+        let received = self.over_chosen(
+            query,
+            "",
+            &format!(
+                "SELECT coalesce({month}, '') AS value, count(*) AS n,
+                        CAST(sum(i.size_bytes) AS BIGINT) AS bytes
+                   FROM chosen c
+                   JOIN series se ON se.study_instance_uid = c.study_instance_uid
+                   JOIN instances i ON i.series_instance_uid = se.series_instance_uid
+                  GROUP BY 1 ORDER BY 1"
+            ),
+        );
+        let received = received
+            .query()
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|r| Ok((r.try_get("value")?, r.try_get("n")?, r.try_get("bytes")?)))
+            .collect::<Result<Vec<_>, Error>>()?;
+        Ok(WorklistStatistics {
+            patients: totals.try_get("patients")?,
+            studies: totals.try_get("studies")?,
+            series: totals.try_get("series")?,
+            instances: totals.try_get("instances")?,
+            bytes: modalities.iter().map(|m| m.bytes).sum(),
+            sexes: self.counted(sexes).await?,
+            ages: self.counted(ages).await?,
+            years: self.counted(years).await?,
+            manufacturers: self.counted(manufacturers).await?,
+            modalities,
+            received,
         })
     }
 }

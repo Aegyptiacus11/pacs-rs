@@ -747,6 +747,18 @@ async fn an_asynchronous_move_is_a_job_with_progress() {
     let path = started["Path"].as_str().unwrap().to_owned();
     assert_eq!(path, format!("/jobs/{}", started["ID"].as_str().unwrap()));
     assert_eq!(get(&app, "/jobs").await.1, json!([started["ID"]]));
+    // the web interface's page of them
+    let (_, page) = get(&app, "/ui/api/jobs?limit=1").await;
+    assert_eq!((&page["Total"], &page["Running"]), (&json!(1), &json!(1)));
+    assert_eq!(page["Jobs"][0]["ID"], started["ID"]);
+    assert!(page["Jobs"][0]["StartedMs"].as_i64().unwrap() > 0);
+    assert_eq!(page["Jobs"][0]["Project"], Value::Null);
+    let (_, page) = get(&app, "/ui/api/jobs?offset=1").await;
+    assert_eq!((&page["Total"], &page["Jobs"]), (&json!(1), &json!([])));
+    assert_eq!(
+        get(&app, "/ui/api/jobs?limit=0").await.0,
+        StatusCode::BAD_REQUEST
+    );
     let mut seen_running = false;
     for _ in 0..40 {
         let (_, job) = get(&app, &path).await;
@@ -868,6 +880,47 @@ async fn a_move_may_name_a_project() {
 }
 
 // ---- the audit trail of DIMSE and of the remote AEs (`pacs_server::audit`) ----
+
+#[tokio::test]
+async fn the_page_of_jobs_names_the_project_a_move_goes_into() {
+    let (port, scp) = move_scp(0x0000, 1, 0).await;
+    let dir = tempfile::tempdir().unwrap();
+    let projects = dir.path().join("projects.json");
+    std::fs::write(
+        &projects,
+        r#"[{"ae_title": "LIVER_2026", "profile": {"name": "liver-2026"}}]"#,
+    )
+    .unwrap();
+    let settings = settings_in(
+        dir.path(),
+        &[
+            "--dimse-remotes",
+            &format!("qr=QRSCP@127.0.0.1:{port}"),
+            "--dimse-listen",
+            "127.0.0.1:11112",
+            "--projects",
+            projects.to_str().unwrap(),
+        ],
+    );
+    let app = app(open_archive(&settings).await.unwrap(), &settings).unwrap();
+    // what the other side registers
+    assert_eq!(
+        get(&app, "/ui/api/connection").await.1,
+        json!({"AETitle": "PACSRS", "Port": 11112, "TLS": false})
+    );
+    let (status, started) = send(
+        &app,
+        move_request(
+            "qr",
+            r#"{"StudyInstanceUID": "2.25.1", "Project": "liver-2026", "Asynchronous": true}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{started}");
+    assert_eq!(scp.await.unwrap(), "LIVER_2026");
+    let (_, page) = get(&app, "/ui/api/jobs").await;
+    assert_eq!(page["Jobs"][0]["Project"], "liver-2026", "{page}");
+}
 
 fn audited_settings(dir: &Path, extra: &[&str]) -> Settings {
     let trail = dir.join("audit.log");

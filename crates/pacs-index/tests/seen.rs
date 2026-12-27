@@ -145,9 +145,25 @@ async fn check(index: &Index, seen: &[&dyn Named], hidden: &[&dyn Named]) {
         .unwrap();
     assert_eq!(summary.studies, seen.len() as i64);
     assert_eq!(summary.instances, 2 * seen.len() as i64);
-    let facets = index.worklist_facets(None).await.unwrap();
+    let facets = index
+        .worklist_facets(&WorklistQuery::default())
+        .await
+        .unwrap();
     let dated: i64 = facets.dates.iter().map(|(_, n)| n).sum();
     assert_eq!(dated, seen.len() as i64);
+
+    let statistics = index
+        .worklist_statistics(&WorklistQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(statistics.studies, seen.len() as i64);
+    assert_eq!(statistics.instances, 2 * seen.len() as i64);
+    let received: i64 = statistics.received.iter().map(|(_, n, _)| n).sum();
+    assert_eq!(received, 2 * seen.len() as i64);
+    let asked: Vec<String> = seen.iter().chain(hidden).map(|s| s.study_uid()).collect();
+    let mut known: Vec<String> = seen.iter().map(|s| s.study_uid()).collect();
+    known.sort();
+    assert_eq!(index.known_studies(&asked).await.unwrap(), known);
 
     for s in seen {
         let (id, uid) = (ids(*s), s.study_uid());

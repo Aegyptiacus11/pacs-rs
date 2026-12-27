@@ -28,6 +28,13 @@
   --ring: oklch(0.55 0.17 258);
   --selection: oklch(0.55 0.17 258);
   --selection-soft: oklch(0.96 0.025 258);
+  /* a chart's parts, in this order; told apart by colour-blind readers too */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
 }
 
 .dark {
@@ -51,6 +58,12 @@
   --ring: oklch(0.68 0.14 258);
   --selection: oklch(0.68 0.14 258);
   --selection-soft: oklch(0.27 0.04 258);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
 }
 
 @theme inline {

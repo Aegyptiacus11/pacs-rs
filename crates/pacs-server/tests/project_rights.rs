@@ -431,6 +431,9 @@ async fn sees_only_liver(s: &Server, token: &str, who: &str) {
         .map(|n| n.as_i64().unwrap())
         .sum();
     assert_eq!(studies, 1, "{who}: {facets}");
+    let statistics = get(app, "/ui/api/statistics", token).await.body;
+    assert_eq!(statistics["Studies"], 1, "{who}: {statistics}");
+    assert_eq!(statistics["Instances"], 2, "{who}: {statistics}");
 }
 
 #[tokio::test]

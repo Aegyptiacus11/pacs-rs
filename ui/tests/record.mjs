@@ -49,6 +49,7 @@ const answers = {
   "studies.json": "ui/api/studies?sort=date&order=desc&limit=50",
   "studies-summary.json": "ui/api/studies?limit=1&summary=true",
   "studies-facets.json": "ui/api/studies/facets",
+  "statistics.json": "ui/api/statistics",
   "studies-follow-up.json": "ui/api/studies?label=follow-up&sort=date&order=desc&limit=50",
   "labels.json": "tools/labels",
   "patients.json": "ui/api/patients?sort=last&order=desc&limit=50",

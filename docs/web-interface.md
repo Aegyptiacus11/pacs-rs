@@ -4,8 +4,8 @@ At `/ui/` (`/` redirects there), on the same REST API and DICOMweb as any other 
 React, [shadcn/ui](https://ui.shadcn.com/) (Radix primitives, Tailwind) and lucide icons; the
 viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video viewport included.
 
-- **Layout**: a rail down the left side to go places (Studies, Patients, Remote for a role
-  with `remote`, Server for an administrator, Settings), a bar along the top
+- **Layout**: a rail down the left side to go places (Studies, Patients, Statistics,
+  Transfers for a role with `remote`, Server for an administrator, Settings), a bar along the top
   for the tools (the search, light or dark, a warning when the server doesn't answer), the page
   in between.
 - **Narrow screens**: below 768 pixels the rail lies along the bottom, the study list shows
@@ -24,7 +24,8 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   a filter box (`/`), the date, the modality (every DICOM imaging modality), the label (once a
   study has one: the studies with any of those picked), and under More
   filters the sex and the age at the study (0–17, 18–39, 40–64, 65+), each with how many
-  studies it holds; More filters stays open while one of them is used. The date opens
+  studies it holds; The counts follow the other filters: with CT chosen, the sexes count the CT studies.
+  More filters stays open while one of them is used. The date opens
   a small panel: today, yesterday, this week, this month and this year, each with its studies
   (clicked again, it lets go), and From
   and To fields, typed (in the browser's day, month, year order, or year first) or picked on a
@@ -37,11 +38,21 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   move through the list. With no study chosen, on a screen of 1280 pixels or more, the pane
   sums up what the list holds, for the
   dates and filters chosen (patients, studies, series, images, studies by modality, the
-  last received). The footer says how much of the list is shown (1–50
+  last received). The footer, the same under every paged list, says how much of the list is shown (1–50
   of 1,234 studies), takes 25, 50 (the default), 100 or 200 rows a page, and goes to the
   first, previous, next or last page, a numbered one, or one typed in; ↑ ↓ go on to the next or previous page. The server filters, sorts, counts and pages the list
-  (`/ui/api/studies`), so the browser only ever holds one page, however large the archive. Checkboxes download, label or delete several
-  studies at once (one ZIP from `/tools/create-archive`).
+  (`/ui/api/studies`), so the browser only ever holds one page, however large the archive. Checkboxes download, send, label or delete several
+  studies at once (one ZIP from `/tools/create-archive`, one job to another archive), and open
+  two of one patient side by side (*Compare*).
+- **Patients**: the same list of patients, sorted by name, number of studies or last study from
+  the column headings, and beside it the chosen patient's record: their totals and a timeline of
+  their studies, two of which open side by side.
+- **Statistics**: what the archive is made of, over every study or those a date, a modality, a
+  label, a sex or an age choose. Its totals (patients, studies, series, images, bytes stored);
+  the patients by sex and the storage by modality, as rings; the studies by modality and by the
+  scanner's manufacturer, as bars; the ages at the study, the study years and the images received
+  each month, as columns. What the files do not record is counted as such. The server counts it
+  all (`/ui/api/statistics`).
 - **Labels**: free words on a study to group and find it again (a teaching file, a cohort, a
   follow-up), 1 to 64 letters, digits, `-` and `_`, as the [REST API](rest-api.md) keeps them.
   A role with `write` puts one on from the pane's Add label (the labels in use are offered, or
@@ -55,21 +66,30 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   five over; the quarantine (files and bytes, when `PACS_QUARANTINE` is set); and the last
   hundred warnings and errors the server logged, each with its time, where it came from, its
   message and its fields (`/ui/api/server`).
-- **Remote** (a role with `remote`): the other archives (those of `PACS_DIMSE_REMOTES` and
-  those added in the settings), each tested
-  with a C-ECHO when the page opens (how long it took, or why it failed), and a search of one
-  of them: patient name and ID (matched from their start), accession number, a span of dates,
-  a modality. The studies found are ticked and pulled, one job per patient (with its Patient
-  ID, which an archive that retrieves in Patient Root only needs), into this archive or, for an
-  administrator, into a project, de-identified on the way in; an account limited to projects
-  pulls into one of its own only. A search belongs to the archive it was asked of: choosing
-  another one does not search it. A study is sent to a remote
-  archive from its menu in the study list (*Send to*), also as a job; the archive must be in
-  `PACS_DIMSE_MOVE_DESTINATIONS`, and when it is not the answer says so.
-- **Jobs**: every pull, send and write-back, running or among the latest 100 over, newest
-  first, each with its archive, its studies, its state, the images moved, failed and left, and
-  how long it took. Asked again every two seconds while one runs; a running one can be stopped
-  (C-CANCEL), and what it moved by then stays. Reached from the Remote page and the Server page.
+- **Transfers** (a role with `remote`): studies that come from other DICOM archives and go to
+  them, in three tabs.
+  *Bring studies in* searches one of the other archives, tested with a C-ECHO as it is chosen
+  (how long it took, or why it failed): patient name and ID (matched from their start), accession
+  number, a span of dates, a modality, or the studies of today, the last 7 or the last 30 days in
+  one click. The studies already in this archive are marked. Those ticked are brought in, one job
+  per patient (with its Patient ID, which an archive that retrieves in Patient Root only needs),
+  into this archive or, for an administrator, into a project, de-identified on the way in; an
+  account limited to projects brings them into one of its own only. A search belongs to the
+  archive it was asked of: choosing another one does not search it.
+  *History* lists what was brought in, sent and written back, running or among the latest 100
+  over, newest first, a page at a time: when it started, the archive, the project it goes into,
+  the studies, the state, the images moved, failed and left, and how long it took. Asked again
+  every two seconds while one runs, and the tab counts those running; a running one can be stopped
+  (C-CANCEL), and what it moved by then stays; one that failed or stopped can be tried again, into
+  the project it was for.
+  *Connections* lists the other archives, scanners and workstations, each with its AE title,
+  address, whether studies may be sent to it, and whether it answers now (a C-ECHO, with the
+  reason when it fails). An administrator (anyone without a login) connects one, changes and
+  removes those added there, which the server uses at once with no restart; those of
+  `PACS_DIMSE_REMOTES` are shown with a lock and changed in the settings ([DIMSE](dimse.md)).
+  Beside them, this server's own AE title, host and port, for the other side to register.
+  Studies are sent from the study list, one from its menu or those ticked together (*Send to*),
+  as a job; the archive must take studies, and when it does not the answer says so.
 - **Lists refresh themselves**: the study list, its counts and its summary are asked again
   every 20 seconds and when the window comes back into focus, so studies that arrive show up
   without a reload.
@@ -99,18 +119,14 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   what each role permits, adds roles, renames and removes them, and everyone else sees the
   table read-only. *Tools*, for an administrator: the [programs that connect without a
   person](login.md#tools), adding one (its secret is shown once), changing its role, the studies it sees and
-  removing it. *Remote archives*, for an administrator (anyone without a login): the other
-  DICOM archives and workstations, each with its AE title, address, whether studies may be
-  sent to it, and Test (a C-ECHO); adding one, changing and removing those added there, which
-  the server uses at once with no restart. Those of `PACS_DIMSE_REMOTES` are shown with a lock
-  and changed in the settings ([DIMSE](dimse.md)). The Remote page leads there. *Window
+  removing it. *Window
   presets*: one's own (a name, a width and a level), added, changed, put in order and removed,
   which only their owner sees; and the server's defaults, which everyone sees first and who
   manages users keeps (anyone, without a login, when they are the only list). A new server's
   defaults are soft tissue, liver, lung, bone and brain. *Your account*:
   the login, the role, changing the password, signing out. *About this server*: its version
-  and the addresses a viewer or a script connects to. Without a login only the window presets,
-  the remote archives and the last of these are there.
+  and the addresses a viewer or a script connects to. Without a login only the window presets
+  and the last of these are there.
 - **Light or dark**: one button on the rail, remembered in the browser; the system setting until it is used. The viewer is always dark.
 - **Upload**: a dialog with a drop zone, or files and folders dropped anywhere; each file goes
   to `POST /instances` and is counted as new, already stored or skipped.
@@ -221,10 +237,23 @@ years: `0-17,65-`), `patient` (a
 public ID), `sort` (`patient`, `description`, `modality`, `date`, `series`, `images`,
 `received`), `order` (`asc`, `desc`), `offset`, `limit` (at most 1000) and `summary=true` (the
 whole list's totals and its last received studies). It answers `{"Total", "Studies",
-"Summary"?}`; `/ui/api/studies/facets[?patient=]` gives the filters' choices with their counts.
+"Summary"?}`; `/ui/api/studies/facets` takes the same filters and gives the choices of each with their
+counts, each counted with the others on and itself off.
+`/ui/api/statistics` takes them too and says what those studies are made of: `Patients`,
+`Studies`, `Series`, `Instances`, `Bytes`; `Sexes` (patients), `Ages`, `Years` and
+`Manufacturers` (studies) as `[value, count]` pairs, the value empty for what is not recorded;
+`Modalities` (`Studies`, `Instances` and `Bytes` of each) and `Received` (`Instances` and `Bytes`
+by month, `YYYY-MM` in UTC). `/ui/api/studies/known?uid=` (Study Instance UIDs, comma-separated,
+at most 100) answers those of them that are here.
 `/ui/api/patients` lists patients the same way (`q`, `sort`: `name`, `last` or `studies`,
 `order`, `offset`, `limit`), each with its study and image counts, modalities and first and last
 study dates.
+
+The jobs are at `/ui/api/jobs` (`offset`, `limit`: 50 unless said, at most 1000), newest first:
+`{"Total", "Running", "Jobs"}`, each job as `/jobs/{id}` gives it with `StartedMs` and the
+`Project` a retrieval goes into. `/ui/api/connection` gives this server's `AETitle`, its DIMSE
+`Port` (null when it does not listen) and whether that port speaks `TLS`. Both need the `remote`
+permission.
 
 The measurements are at `/ui/api/annotations/{StudyInstanceUID}`: `GET` returns the study's list
 (a JSON array, empty when it has none), `PUT` replaces it (an array of objects, at most 1 MiB; an

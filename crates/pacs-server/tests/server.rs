@@ -436,6 +436,52 @@ async fn the_study_list_comes_a_page_at_a_time() {
     let (_, _, body) = call(&app, get("/ui/api/studies?age=0-17,65-")).await;
     assert_eq!(json(body)["Total"], 0);
 
+    // the choices left by another filter, and the statistics of what is chosen
+    let (_, _, body) = call(&app, get("/ui/api/studies/facets?q=nema-84")).await;
+    assert_eq!(json(body)["Modalities"], json!({"CT": 1}));
+    let (status, _, body) = call(&app, get("/ui/api/statistics")).await;
+    assert_eq!(status, StatusCode::OK);
+    let all = json(body);
+    assert_eq!((&all["Patients"], &all["Studies"]), (&json!(3), &json!(3)));
+    assert_eq!(all["Years"], json!([["2026", 3]]));
+    assert_eq!(all["Modalities"][0]["Studies"], 3);
+    assert_eq!(all["Modalities"][0]["Bytes"], all["Bytes"]);
+    let (_, _, body) = call(&app, get("/ui/api/statistics?modality=MR")).await;
+    assert_eq!(json(body)["Studies"], 0);
+    for uri in [
+        "/ui/api/statistics?age=old",
+        "/ui/api/studies/facets?from=x",
+    ] {
+        assert_eq!(
+            call(&app, get(uri)).await.0,
+            StatusCode::BAD_REQUEST,
+            "{uri}"
+        );
+    }
+
+    // which of another archive's studies are here already
+    let here = page["Studies"][0]["MainDicomTags"]["StudyInstanceUID"]
+        .as_str()
+        .unwrap();
+    let (_, _, body) = call(
+        &app,
+        get(&format!("/ui/api/studies/known?uid=1.2.3,{here}")),
+    )
+    .await;
+    assert_eq!(json(body), json!([here]));
+    let (_, _, body) = call(&app, get("/ui/api/studies/known?uid=")).await;
+    assert_eq!(json(body), json!([]));
+    let many = vec!["1.2"; 101].join(",");
+    let (status, _, _) = call(&app, get(&format!("/ui/api/studies/known?uid={many}"))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // this server for the other side to register: not listening here
+    let (_, _, body) = call(&app, get("/ui/api/connection")).await;
+    assert_eq!(
+        json(body),
+        json!({"AETitle": "PACSRS", "Port": null, "TLS": false})
+    );
+
     for bad in [
         "sort=size",
         "order=up",
@@ -467,7 +513,12 @@ async fn the_study_list_comes_a_page_at_a_time() {
 
     let settings = settings_in(dir.path(), &["--ui", "false"]);
     let without = app_again(&settings).await;
-    for uri in ["/ui/api/studies", "/ui/api/patients"] {
+    for uri in [
+        "/ui/api/studies",
+        "/ui/api/patients",
+        "/ui/api/statistics",
+        "/ui/api/jobs",
+    ] {
         assert_eq!(
             call(&without, get(uri)).await.0,
             StatusCode::NOT_FOUND,

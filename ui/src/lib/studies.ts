@@ -88,8 +88,8 @@ function fromList(s: any): Study {
   };
 }
 
-function search(query: Partial<StudyQuery>, extra: Record<string, string> = {}) {
-  const url = new URL("api/studies", location.href);
+function search(query: Partial<StudyQuery>, extra: Record<string, string> = {}, path = "api/studies") {
+  const url = new URL(path, location.href);
   url.hash = "";
   const set = (k: string, v: string | null | undefined) => v && url.searchParams.set(k, v);
   set("q", query.q?.trim());
@@ -156,18 +156,77 @@ export function useStudySummary(filters: StudyFilters) {
   });
 }
 
-/** The filters' choices, with how many studies each has, over every study or one patient's. */
-export function useStudyFacets(patient: string | null) {
+/** The filters' choices, with how many studies each would leave: every filter is counted with
+ * the others on and itself off. */
+export function useStudyFacets(filters: StudyFilters) {
   return useQuery({
-    queryKey: ["studies", "facets", patient],
+    queryKey: ["studies", "facets", filters],
     // studies arrive while the list is open
     refetchInterval: 20_000,
     queryFn: async (): Promise<StudyFacets> => {
-      const url = new URL("api/studies/facets", location.href);
-      url.hash = "";
-      if (patient) url.searchParams.set("patient", patient);
-      const f = await get(url);
+      const f = await get(search(filters, {}, "api/studies/facets"));
       return { modalities: f.Modalities, sexes: f.Sexes, dates: f.Dates, ages: f.Ages ?? {}, labels: f.Labels ?? {} };
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What the studies chosen are made of; "" in a list is what is not recorded. */
+export type Statistics = {
+  patients: number;
+  studies: number;
+  series: number;
+  instances: number;
+  bytes: number;
+  sexes: [string, number][];
+  ages: [string, number][];
+  years: [string, number][];
+  manufacturers: [string, number][];
+  modalities: { modality: string; studies: number; instances: number; bytes: number }[];
+  received: { month: string; instances: number; bytes: number }[];
+};
+
+export function useStatistics(filters: StudyFilters) {
+  return useQuery({
+    queryKey: ["studies", "statistics", filters],
+    refetchInterval: 60_000,
+    queryFn: async (): Promise<Statistics> => {
+      const s = await get(search(filters, {}, "api/statistics"));
+      return {
+        patients: s.Patients,
+        studies: s.Studies,
+        series: s.Series,
+        instances: s.Instances,
+        bytes: s.Bytes,
+        sexes: s.Sexes,
+        ages: s.Ages,
+        years: s.Years,
+        manufacturers: s.Manufacturers,
+        modalities: (s.Modalities as any[]).map((m) => ({ modality: m.Modality, studies: m.Studies, instances: m.Instances, bytes: m.Bytes })),
+        received: (s.Received as any[]).map((r) => ({ month: r.Month, instances: r.Instances, bytes: r.Bytes })),
+      };
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Which of these studies are here already, by Study Instance UID: the ones another archive's
+ * search found. The server takes a hundred at a time. */
+export function useKnownStudies(uids: string[]) {
+  return useQuery({
+    queryKey: ["studies", "known", uids],
+    enabled: uids.length > 0,
+    // those being brought in arrive while the search is on screen
+    refetchInterval: 10_000,
+    queryFn: async () => {
+      const known = new Set<string>();
+      for (let i = 0; i < uids.length; i += 100) {
+        const url = new URL("api/studies/known", location.href);
+        url.hash = "";
+        url.searchParams.set("uid", uids.slice(i, i + 100).join(","));
+        for (const uid of (await get(url)) as string[]) known.add(uid);
+      }
+      return known;
     },
   });
 }

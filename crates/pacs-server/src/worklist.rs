@@ -16,9 +16,17 @@
 //!
 //! The answer: `{"Total", "Studies": [...], "Summary"?}`, each study with its ID, its
 //! patient's, its and its patient's main tags, modalities, series and image counts, when it
-//! last received an image and its labels. `/ui/api/studies/facets[?patient=]` gives what the
-//! filters can choose, with how many studies each has:
-//! `{"Modalities", "Sexes", "Dates", "Ages", "Labels"}`.
+//! last received an image and its labels. `/ui/api/studies/facets` takes the same filters and
+//! gives what each can choose, with how many studies choosing it would find, the other
+//! filters kept: `{"Modalities", "Sexes", "Dates", "Ages", "Labels"}`.
+//!
+//! `/ui/api/statistics` takes them too and says what those studies are made of, for charts:
+//! `{"Patients", "Studies", "Series", "Instances", "Bytes", "Sexes", "Ages", "Years",
+//! "Manufacturers", "Modalities", "Received"}`; the counts are `[value, n]` pairs in order,
+//! `""` standing for what the files do not say.
+//!
+//! `/ui/api/studies/known?uid=1.2.3,1.2.4` (at most 100) answers which of these studies are
+//! here, by Study Instance UID: a search of another archive marks them.
 //!
 //! `/ui/api/patients` lists the patients the same way: `q` (words in the name or Patient ID),
 //! `sort` (`name`, `last`: the latest study, the default, or `studies`), `order`, `offset`,
@@ -38,6 +46,7 @@ use serde_json::{Map, Value, json};
 
 const DEFAULT_LIMIT: i64 = 50;
 const MAX_LIMIT: i64 = 1000;
+const MAX_UIDS: usize = 100;
 
 fn error(status: StatusCode, message: &str) -> Response {
     (status, axum::Json(json!({ "Message": message }))).into_response()
@@ -213,17 +222,12 @@ async fn studies(Seen(index): Seen, Query(params): Query<Params>) -> Response {
     ([(header::CACHE_CONTROL, "no-store")], axum::Json(body)).into_response()
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct FacetParams {
-    patient: Option<String>,
-}
-
-async fn facets(Seen(index): Seen, Query(p): Query<FacetParams>) -> Response {
-    match index
-        .worklist_facets(p.patient.as_deref().filter(|s| !s.is_empty()))
-        .await
-    {
+async fn facets(Seen(index): Seen, Query(params): Query<Params>) -> Response {
+    let (q, _) = match query(params) {
+        Ok(q) => q,
+        Err(message) => return error(StatusCode::BAD_REQUEST, message),
+    };
+    match index.worklist_facets(&q).await {
         Ok(f) => (
             [(header::CACHE_CONTROL, "no-store")],
             axum::Json(json!({
@@ -236,6 +240,61 @@ async fn facets(Seen(index): Seen, Query(p): Query<FacetParams>) -> Response {
         )
             .into_response(),
         Err(e) => failed("its filters", e),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Known {
+    uid: String,
+}
+
+async fn known(Seen(index): Seen, Query(params): Query<Known>) -> Response {
+    let uids = list(&params.uid);
+    if uids.len() > MAX_UIDS {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "At most 100 studies are asked for at once",
+        );
+    }
+    match index.known_studies(&uids).await {
+        Ok(here) => ([(header::CACHE_CONTROL, "no-store")], axum::Json(here)).into_response(),
+        Err(e) => failed("which studies are here", e),
+    }
+}
+
+async fn statistics(Seen(index): Seen, Query(params): Query<Params>) -> Response {
+    let (q, _) = match query(params) {
+        Ok(q) => q,
+        Err(message) => return error(StatusCode::BAD_REQUEST, message),
+    };
+    match index.worklist_statistics(&q).await {
+        Ok(s) => (
+            [(header::CACHE_CONTROL, "no-store")],
+            axum::Json(json!({
+                "Patients": s.patients,
+                "Studies": s.studies,
+                "Series": s.series,
+                "Instances": s.instances,
+                "Bytes": s.bytes,
+                "Sexes": s.sexes,
+                "Ages": s.ages,
+                "Years": s.years,
+                "Manufacturers": s.manufacturers,
+                "Modalities": s.modalities.iter().map(|m| json!({
+                    "Modality": m.modality,
+                    "Studies": m.studies,
+                    "Instances": m.instances,
+                    "Bytes": m.bytes,
+                })).collect::<Vec<_>>(),
+                "Received": s.received.iter().map(|(month, n, bytes)| json!({
+                    "Month": month,
+                    "Instances": n,
+                    "Bytes": bytes,
+                })).collect::<Vec<_>>(),
+            })),
+        )
+            .into_response(),
+        Err(e) => failed("its statistics", e),
     }
 }
 
@@ -310,5 +369,7 @@ pub fn router(index: Index) -> Router {
         .route("/ui/api/patients", get(patients))
         .route("/ui/api/studies", get(studies))
         .route("/ui/api/studies/facets", get(facets))
+        .route("/ui/api/studies/known", get(known))
+        .route("/ui/api/statistics", get(statistics))
         .with_state(crate::scope::Whole::new(index))
 }

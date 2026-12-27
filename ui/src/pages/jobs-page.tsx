@@ -1,19 +1,23 @@
-// The Jobs page: every pull from a remote archive, send to one and write-back of a project's
-// results, running or among the latest 100 over, newest first (/jobs). Asked again every two
-// seconds while one runs; a running one can be cancelled (C-CANCEL).
+// The transfers' history: every study brought in from another archive, sent to one, and
+// write-back of a project's results, running or among the latest 100 over, newest first, a page
+// at a time (/ui/api/jobs). Asked again every two seconds while one runs; a running one can be
+// stopped (C-CANCEL), one that did not go through tried again.
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDownToLine, ArrowUpFromLine, ListChecks, Loader2, RotateCcw, Square } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ListChecks, Loader2, RotateCcw, Square, Undo2 } from "lucide-react";
 import { plural } from "@/lib/api";
-import { cancelJob, jobKind, useJobs, type Job } from "@/lib/remote";
+import { cancelJob, jobKind, pull, send, useJobPage, type Job, type JobRow, type Started } from "@/lib/remote";
 import { href } from "@/lib/route";
 import { cn } from "@/lib/utils";
+import { PAGE_SIZE, Pager } from "@/components/pager";
+import { TransfersFrame } from "@/pages/transfers-page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+const STATE_NAME: Record<string, string> = { Success: "Done", Failure: "Failed", Cancelled: "Stopped", Warning: "Partly done" };
 const STATE_STYLE: Record<string, string> = {
   Running: "text-selection",
   Success: "text-emerald-700 dark:text-emerald-400",
@@ -54,112 +58,147 @@ function Progress({ job }: { job: Job }) {
   );
 }
 
-export function JobsPage({ open }: { open: string | null }) {
-  const jobs = useJobs();
-  const client = useQueryClient();
-  const [stopping, setStopping] = useState<string | null>(null);
+const when = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  async function cancel(job: Job) {
-    setStopping(job.ID);
+/** Asks for the same studies again, from or to the same archive, into the same project. */
+function again(job: JobRow): Promise<Started[]> {
+  if (job.Type === "C-STORE") return send(job.Remote, job.StudyInstanceUIDs).then((started) => [started]);
+  return pull(
+    job.Remote,
+    job.StudyInstanceUIDs.map((uid) => ({ uid, patientId: job.PatientID ?? "" })),
+    job.Project,
+  );
+}
+
+export function JobsPage({ open }: { open: string | null }) {
+  const [{ pageIndex, pageSize }, setPagination] = useState({ pageIndex: 0, pageSize: PAGE_SIZE });
+  const jobs = useJobPage(pageIndex * pageSize, pageSize);
+  const client = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const total = jobs.data?.Total ?? 0;
+
+  async function act(job: JobRow, action: () => Promise<unknown>, done: [string, string], failed: string) {
+    setBusy(job.ID);
     try {
-      await cancelJob(job.ID);
-      toast(`Job ${job.ID} asked to stop`, { description: "What was moved by then stays." });
+      await action();
+      toast(done[0], { description: done[1] });
       await client.invalidateQueries({ queryKey: ["jobs"] });
     } catch (e) {
-      toast.error(`Job ${job.ID} could not be stopped`, { description: (e as Error).message });
+      toast.error(failed, { description: (e as Error).message });
     } finally {
-      setStopping(null);
+      setBusy(null);
     }
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="px-4 pt-5 pb-3 md:px-6">
-        <h1 className="text-lg font-semibold tracking-tight">Jobs</h1>
-        <p className="text-sm text-muted-foreground">
-          {jobs.data
-            ? `${plural(jobs.data.filter((j) => j.State === "Running").length, "job")} running, ${jobs.data.filter((j) => j.State !== "Running").length} over`
-            : "Pulls from remote archives, sends to them and write-backs"}
-        </p>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto border-t">
-        {jobs.isPending ? (
-          <div className="space-y-3 px-6 py-5">
-            {Array.from({ length: 5 }, (_, i) => (
-              <Skeleton key={i} className="h-10" />
-            ))}
-          </div>
-        ) : jobs.isError ? (
-          <div role="alert" className="px-6 py-16 text-center">
-            <div className="font-medium">The jobs could not be listed</div>
-            <p className="mt-1 text-sm text-muted-foreground">{jobs.error.message}</p>
-            <Button variant="outline" className="mt-5" onClick={() => jobs.refetch()}>
-              Try again
-            </Button>
-          </div>
-        ) : jobs.data.length === 0 ? (
-          <div className="flex flex-col items-center px-6 py-20 text-center">
-            <div className="mb-4 grid size-11 place-items-center rounded-full border bg-card">
-              <ListChecks className="size-5 text-muted-foreground" strokeWidth={1.75} />
+    <TransfersFrame tab="history">
+      <div className="flex h-full flex-col">
+        <div className="min-h-0 flex-1 overflow-auto">
+          {jobs.isPending ? (
+            <div className="space-y-3 px-6 py-5">
+              {Array.from({ length: 5 }, (_, i) => (
+                <Skeleton key={i} className="h-10" />
+              ))}
             </div>
-            <div className="font-medium">No job yet</div>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Pull studies from a <a className="underline underline-offset-4" href={href.remote()}>remote archive</a>, or send them to one from the study list.
-            </p>
-          </div>
-        ) : (
-          <Table aria-label="Jobs">
-            <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)]">
-              <TableRow className="border-0 hover:bg-transparent">
-                <TableHead className="pl-6 text-xs">Job</TableHead>
-                <TableHead className="text-xs">Archive</TableHead>
-                <TableHead className="text-xs">Studies</TableHead>
-                <TableHead className="text-xs">State</TableHead>
-                <TableHead className="text-xs">Progress</TableHead>
-                <TableHead className="text-xs">Took</TableHead>
-                <TableHead className="pr-6" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {jobs.data.map((job) => {
-                const Icon = jobKind(job) === "Pull" ? ArrowDownToLine : jobKind(job) === "Send" ? ArrowUpFromLine : RotateCcw;
-                return (
-                  <TableRow key={job.ID} aria-current={job.ID === open ? "true" : undefined} className={cn("h-14", job.ID === open && "bg-selection-soft")}>
-                    <TableCell className="pl-6">
-                      <div className="flex items-center gap-2 font-medium">
-                        <Icon className="size-4 text-muted-foreground" /> {jobKind(job)}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        #{job.ID} · {job.Type}
-                        {job.Restarts ? ` · taken up again ${plural(job.Restarts, "time")}` : ""}
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-medium">{job.Remote}</TableCell>
-                    <TableCell className="tabular text-muted-foreground" title={job.StudyInstanceUIDs.join("\n")}>
-                      {plural(job.StudyInstanceUIDs.length, "study", "studies")}
-                    </TableCell>
-                    <TableCell>
-                      <div className={cn("text-sm font-medium", STATE_STYLE[job.State])}>{job.State === "Success" ? "Done" : job.State}</div>
-                      {job.Error && <div className="max-w-72 truncate text-xs text-destructive" title={job.Error}>{job.Error}</div>}
-                    </TableCell>
-                    <TableCell>
-                      <Progress job={job} />
-                    </TableCell>
-                    <TableCell className="tabular text-muted-foreground">{duration(job.ElapsedMs)}</TableCell>
-                    <TableCell className="pr-6 text-right">
-                      {job.State === "Running" && (
-                        <Button variant="outline" size="sm" disabled={stopping === job.ID} onClick={() => cancel(job)}>
-                          {stopping === job.ID ? <Loader2 className="animate-spin" /> : <Square />} Stop
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          ) : jobs.isError ? (
+            <div role="alert" className="px-6 py-16 text-center">
+              <div className="font-medium">The history could not be read</div>
+              <p className="mt-1 text-sm text-muted-foreground">{jobs.error.message}</p>
+              <Button variant="outline" className="mt-5" onClick={() => jobs.refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : total === 0 ? (
+            <div className="flex flex-col items-center px-6 py-20 text-center">
+              <div className="mb-4 grid size-11 place-items-center rounded-full border bg-card">
+                <ListChecks className="size-5 text-muted-foreground" strokeWidth={1.75} />
+              </div>
+              <div className="font-medium">Nothing brought in or sent yet</div>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                <a className="underline underline-offset-4" href={href.remote()}>Bring studies in</a> from another archive, or tick some in the <a className="underline underline-offset-4" href={href.studies()}>study list</a> and send them to one.
+              </p>
+            </div>
+          ) : (
+            <Table aria-label="History">
+              <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)]">
+                <TableRow className="border-0 hover:bg-transparent">
+                  <TableHead className="pl-6 text-xs">Transfer</TableHead>
+                  <TableHead className="text-xs">Started</TableHead>
+                  <TableHead className="text-xs">Archive</TableHead>
+                  <TableHead className="text-xs">Studies</TableHead>
+                  <TableHead className="text-xs">State</TableHead>
+                  <TableHead className="text-xs">Progress</TableHead>
+                  <TableHead className="text-xs">Took</TableHead>
+                  <TableHead className="pr-6" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {jobs.data.Jobs.map((job) => {
+                  const kind = jobKind(job);
+                  const Icon = kind === "Bring in" ? ArrowDownToLine : kind === "Send" ? ArrowUpFromLine : Undo2;
+                  return (
+                    <TableRow key={job.ID} aria-current={job.ID === open ? "true" : undefined} className={cn("h-14", job.ID === open && "bg-selection-soft")}>
+                      <TableCell className="pl-6">
+                        <div className="flex items-center gap-2 font-medium">
+                          <Icon className="size-4 text-muted-foreground" /> {kind}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          #{job.ID} · {job.Type}
+                          {job.Restarts ? ` · taken up again ${plural(job.Restarts, "time")}` : ""}
+                        </div>
+                      </TableCell>
+                      <TableCell className="tabular text-muted-foreground">{when.format(job.StartedMs)}</TableCell>
+                      <TableCell>
+                        <div className="font-medium">
+                          <span className="font-normal text-muted-foreground">{kind === "Bring in" ? "from" : "to"}</span> {job.Remote}
+                        </div>
+                        {job.Project && <div className="text-xs text-muted-foreground">into project {job.Project}, de-identified</div>}
+                      </TableCell>
+                      <TableCell className="tabular" title={job.StudyInstanceUIDs.join("\n")}>
+                        <div>{plural(job.StudyInstanceUIDs.length, "study", "studies")}</div>
+                        {job.PatientID && <div className="text-xs text-muted-foreground">Patient {job.PatientID}</div>}
+                      </TableCell>
+                      <TableCell>
+                        <div className={cn("text-sm font-medium", STATE_STYLE[job.State])}>{STATE_NAME[job.State] ?? job.State}</div>
+                        {job.Error && <div className="max-w-72 truncate text-xs text-destructive" title={job.Error}>{job.Error}</div>}
+                      </TableCell>
+                      <TableCell>
+                        <Progress job={job} />
+                      </TableCell>
+                      <TableCell className="tabular text-muted-foreground">{duration(job.ElapsedMs)}</TableCell>
+                      <TableCell className="pr-6 text-right">
+                        {job.State === "Running" ? (
+                          <Button variant="outline" size="sm" disabled={busy === job.ID} onClick={() => act(job, () => cancelJob(job.ID), ["Asked to stop", "What was moved by then stays."], "It could not be stopped")}>
+                            {busy === job.ID ? <Loader2 className="animate-spin" /> : <Square />} Stop
+                          </Button>
+                        ) : (
+                          job.State !== "Success" &&
+                          job.Type !== "WRITE-BACK" && (
+                            <Button variant="outline" size="sm" disabled={busy === job.ID} onClick={() => act(job, () => again(job), ["Started again", "What had arrived is not kept twice."], "It did not start again")}>
+                              {busy === job.ID ? <Loader2 className="animate-spin" /> : <RotateCcw />} Try again
+                            </Button>
+                          )
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+        {total > 0 && (
+          <Pager
+            total={total}
+            pageIndex={pageIndex}
+            pageSize={pageSize}
+            noun={["transfer", "transfers"]}
+            loading={jobs.isPlaceholderData}
+            onPage={(i) => setPagination((p) => ({ ...p, pageIndex: i }))}
+            onPageSize={(size) => setPagination({ pageIndex: 0, pageSize: size })}
+          />
         )}
       </div>
-    </div>
+    </TransfersFrame>
   );
 }

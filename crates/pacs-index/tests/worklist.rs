@@ -184,7 +184,7 @@ async fn the_list_is_filtered_sorted_and_paged_in_the_index() {
         );
 
         // the filters' choices
-        let facets = index.worklist_facets(None).await.unwrap();
+        let facets = index.worklist_facets(&all()).await.unwrap();
         assert_eq!(
             facets.modalities,
             [
@@ -204,9 +204,110 @@ async fn the_list_is_filtered_sorted_and_paged_in_the_index() {
         assert_eq!(facets.dates.len(), 4);
         assert_eq!(facets.ages, [("55".to_owned(), 1), ("56".to_owned(), 3)]);
         assert_eq!(
-            index.worklist_facets(Some(&patient)).await.unwrap().dates,
+            index
+                .worklist_facets(&WorklistQuery {
+                    patient: Some(patient.clone()),
+                    ..all()
+                })
+                .await
+                .unwrap()
+                .dates,
             [("20250701".to_owned(), 1)]
         );
+    }
+}
+
+fn pairs(list: &[(&str, i64)]) -> Vec<(String, i64)> {
+    list.iter().map(|(v, n)| ((*v).to_owned(), *n)).collect()
+}
+
+#[tokio::test]
+async fn each_filter_counts_what_choosing_it_would_find() {
+    for index in common::indexes().await {
+        study(&index, 71, "20260110", "CT CHEST", "F", "CT").await;
+        study(&index, 72, "20260220", "MR LIVER", "M", "MR").await;
+        study(&index, 73, "20250305", "CT ABDOMEN", "M", "CT").await;
+        let facets = index
+            .worklist_facets(&WorklistQuery {
+                modalities: vec!["CT".into()],
+                from: Some("20260101".into()),
+                ..all()
+            })
+            .await
+            .unwrap();
+        // the modality chosen leaves the others' counts, within the dates
+        assert_eq!(facets.modalities, pairs(&[("CT", 1), ("MR", 1)]));
+        // the dates chosen leave the other dates, within the modality
+        assert_eq!(facets.dates, pairs(&[("20250305", 1), ("20260110", 1)]));
+        // what is not chosen is counted within both
+        assert_eq!(facets.sexes, pairs(&[("F", 1)]));
+        assert_eq!(facets.ages, pairs(&[("56", 1)]));
+        let none = index
+            .worklist_facets(&WorklistQuery {
+                words: vec!["nothing".into()],
+                ..all()
+            })
+            .await
+            .unwrap();
+        assert_eq!(none, Default::default());
+    }
+}
+
+#[tokio::test]
+async fn the_statistics_add_up_and_say_what_is_not_recorded() {
+    for index in common::indexes().await {
+        study(&index, 61, "20260110", "CT CHEST", "F", "CT").await;
+        study(&index, 62, "20260220", "MR LIVER", "M", "MR").await;
+        study(&index, 63, "20250305", "CT ABDOMEN", "", "CT").await;
+        study(&index, 64, "", "XR HAND", "X", "CR").await;
+        let s = index.worklist_statistics(&all()).await.unwrap();
+        assert_eq!((s.patients, s.studies, s.series, s.instances), (4, 4, 4, 4));
+        assert_eq!(s.sexes, pairs(&[("", 1), ("F", 1), ("M", 1), ("O", 1)]));
+        assert_eq!(s.years, pairs(&[("", 1), ("2025", 1), ("2026", 2)]));
+        let ages: i64 = s.ages.iter().map(|(_, n)| n).sum();
+        assert_eq!(ages, 4);
+        assert!(s.ages.contains(&(String::new(), 1)), "{:?}", s.ages);
+        let makers: i64 = s.manufacturers.iter().map(|(_, n)| n).sum();
+        assert_eq!(makers, 4);
+        let by: Vec<_> = s
+            .modalities
+            .iter()
+            .map(|m| (m.modality.as_str(), m.studies, m.instances))
+            .collect();
+        assert_eq!(by, [("CT", 2, 2), ("CR", 1, 1), ("MR", 1, 1)]);
+        // the bytes of the files, by modality and by month received alike
+        assert!(s.bytes > 0);
+        assert_eq!(s.modalities.iter().map(|m| m.bytes).sum::<i64>(), s.bytes);
+        assert_eq!(s.received.len(), 1);
+        assert_eq!((s.received[0].1, s.received[0].2), (4, s.bytes));
+        assert!(s.received[0].0.starts_with("20"), "{:?}", s.received);
+
+        // of the studies chosen only; of none, nothing
+        let ct = WorklistQuery {
+            modalities: vec!["CT".into()],
+            ..all()
+        };
+        let s = index.worklist_statistics(&ct).await.unwrap();
+        assert_eq!((s.studies, s.modalities.len()), (2, 1));
+        let none = WorklistQuery {
+            words: vec!["nothing".into()],
+            ..all()
+        };
+        assert_eq!(
+            index.worklist_statistics(&none).await.unwrap(),
+            Default::default()
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_patient_with_several_studies_has_one_sex() {
+    for index in common::indexes().await {
+        study_of(&index, 111, 7, "20250105", "CT").await;
+        study_of(&index, 112, 7, "20260310", "MR").await;
+        let s = index.worklist_statistics(&all()).await.unwrap();
+        assert_eq!((s.patients, s.studies), (1, 2));
+        assert_eq!(s.sexes.iter().map(|(_, n)| n).sum::<i64>(), 1);
     }
 }
 
@@ -355,13 +456,16 @@ async fn labels_show_on_their_studies_filter_the_list_and_are_counted() {
             2
         );
 
-        let facets = index.worklist_facets(None).await.unwrap();
+        let facets = index.worklist_facets(&all()).await.unwrap();
         assert_eq!(
             facets.labels,
             [("follow-up".to_owned(), 1), ("teaching".to_owned(), 2)]
         );
         let facets = index
-            .worklist_facets(Some(&page[2].patient_public_id))
+            .worklist_facets(&WorklistQuery {
+                patient: Some(page[2].patient_public_id.clone()),
+                ..all()
+            })
             .await
             .unwrap();
         assert_eq!(facets.labels, [("teaching".to_owned(), 1)]);

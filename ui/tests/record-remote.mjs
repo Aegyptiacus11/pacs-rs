@@ -46,6 +46,7 @@ async function keep(file, value) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 await keep("remote-modalities.json", await ask("GET", "modalities?expand", null, 200));
+await keep("remote-connection.json", await ask("GET", "ui/api/connection", null, 200));
 await keep("remote-echo.json", await ask("POST", "modalities/hospital/echo", null, 200));
 await keep("remote-echo-failed.json", await ask("POST", "modalities/lab/echo", null, 502));
 const studies = await ask("GET", "modalities/hospital/studies", null, 200);

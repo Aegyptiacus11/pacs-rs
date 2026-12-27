@@ -221,7 +221,11 @@ pub fn right_for(method: &Method, path: &str) -> Right {
     {
         return Right::Admin;
     }
-    if under("/modalities") || under("/jobs") {
+    if under("/modalities")
+        || under("/jobs")
+        || under("/ui/api/jobs")
+        || under("/ui/api/connection")
+    {
         return Right::Remote;
     }
     // a patient's files rewritten: a correction, or a merge into another patient
@@ -2467,6 +2471,9 @@ mod tests {
             (Method::HEAD, "/studies/abc/archive", Read),
             (Method::GET, "/dicom-web/studies/1.2/series", Read),
             (Method::GET, "/ui/api/studies", Read),
+            (Method::GET, "/ui/api/statistics", Read),
+            (Method::GET, "/ui/api/jobs", Remote),
+            (Method::GET, "/ui/api/connection", Remote),
             (Method::POST, "/tools/find", Read),
             (Method::POST, "/tools/create-archive", Read),
             (Method::POST, "/instances", Write),

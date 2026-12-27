@@ -1,7 +1,9 @@
 //! The remote AEs this server can call: `GET /modalities[?expand]`, a C-ECHO to test the link
 //! to one (`POST /modalities/{id}/echo`), and the operations on its studies, one module
 //! each: [`studies`] (C-FIND), [`retrieve`] (C-MOVE), with moves in the background as
-//! [`jobs`].
+//! [`jobs`]. The web interface has two of its own here: `GET /ui/api/jobs[?limit=&offset=]`, the
+//! jobs a page at a time, newest first (`{"Total", "Running", "Jobs"}`), and
+//! `GET /ui/api/connection`, this server's AE title and port for the other side to register.
 
 pub(crate) mod jobs;
 pub(crate) mod manage;
@@ -17,6 +19,7 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use axum::routing::get;
 use axum::{Json, Router};
 use pacs_dimse::{AeTitle, Config, RemoteAe};
 use pacs_rest::RestError;
@@ -71,18 +74,37 @@ pub(crate) fn router(
     projects: Vec<(String, AeTitle)>,
     index: pacs_index::Index,
     in_use: Vec<(String, String)>,
+    web: Option<OwnAddress>,
 ) -> Router {
-    described()
-        .with_state(Arc::new(Remotes {
-            config: retriever.config.clone(),
-            retriever,
-            projects,
-            index,
-            in_use,
-            changes: tokio::sync::Mutex::new(()),
-        }))
-        .split_for_parts()
-        .0
+    let remotes = Arc::new(Remotes {
+        config: retriever.config.clone(),
+        retriever,
+        projects,
+        index,
+        in_use,
+        changes: tokio::sync::Mutex::new(()),
+    });
+    let rest = described().with_state(remotes.clone()).split_for_parts().0;
+    let Some(address) = web else { return rest };
+    let own = Json(json!({
+        "AETitle": remotes.config.ae_title.as_str(),
+        "Port": address.port,
+        "TLS": address.tls,
+    }));
+    rest.merge(
+        Router::new()
+            .route("/ui/api/jobs", get(jobs::page))
+            .route("/ui/api/connection", get(move || async move { own }))
+            .with_state(remotes),
+    )
+}
+
+/// How other systems reach this server over DICOM, for the web interface to say: the other
+/// side registers it. No port when it does not listen.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OwnAddress {
+    pub port: Option<u16>,
+    pub tls: bool,
 }
 
 fn describe(remote: &RemoteAe, directory: &pacs_dimse::Directory) -> Value {

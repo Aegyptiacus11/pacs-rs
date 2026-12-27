@@ -110,11 +110,11 @@ that CI runs do what its row says.
 
 Built: the browser tests themselves (`npm test` in `ui/` runs Playwright on the built interface
 in Chromium, each test giving the REST API's answers, successes and failures, and CI runs it on
-every change to `ui/`). A Remote page that lists the remote archives with an echo for each,
-searches one, pulls the ticked studies into the archive or a project, and sends studies from
-the study list to a destination, and a Jobs page that lists every pull and send with its
-progress and stops a running one. Remote AEs added, changed and removed by an administrator in
-the settings, kept in the index and used at once, each change in the audit trail. A patient's
+every change to `ui/`). A Transfers page that searches the other archives, marks the
+studies already here, brings the ticked ones into the archive or a project, lists every transfer
+with its progress, stops a running one and tries a failed one again; studies sent from the study
+list. A Statistics page. Remote AEs added, changed and removed by an administrator among its
+connections, kept in the index and used at once, each change in the audit trail. A patient's
 name, ID, birth date or sex corrected, or two patients merged, from the patient's record.
 Labels put on a study from its pane, shown on its row, and filtering the list. Date and
 Modality filters on the study list, Sex and Age under More filters. In the viewer: reference

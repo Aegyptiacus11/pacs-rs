@@ -98,6 +98,24 @@ fn to_json(job: &StoredJob) -> Value {
     })
 }
 
+/// A job of the web interface's page: as `/jobs/{id}` gives it, with when it started and, for
+/// a retrieval into a project, which: what another try of it needs.
+fn to_row(remotes: &Remotes, job: &StoredJob) -> Value {
+    let project = (job.kind == MOVE || job.kind == GET)
+        .then(|| {
+            remotes
+                .projects
+                .iter()
+                .find(|(_, ae_title)| ae_title.as_str() == job.destination)
+        })
+        .flatten()
+        .map(|(name, _)| name);
+    let mut row = to_json(job);
+    row["StartedMs"] = json!(job.started_ms);
+    row["Project"] = json!(project);
+    row
+}
+
 /// The end of a move, as the job keeps it.
 async fn finish(index: &Index, id: i64, result: Result<MoveOutcome, MoveError>) {
     let (state, progress, failed, error) = match result {
@@ -529,6 +547,59 @@ async fn shown(
     Ok(!job.studies.is_empty())
 }
 
+/// The account's jobs, oldest first.
+async fn visible(
+    remotes: &Remotes,
+    account: &Account,
+) -> Result<Vec<StoredJob>, pacs_index::Error> {
+    let mut out = Vec::new();
+    for job in remotes.index.jobs().await? {
+        if shown(remotes, account, &job).await? {
+            out.push(job);
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub(super) struct PageOf {
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+/// `GET /ui/api/jobs`: a page of them, newest first, how many there are and how many run.
+pub(super) async fn page(
+    State(remotes): State<Arc<Remotes>>,
+    limited: Option<Extension<Limited>>,
+    seen: Option<Extension<SeenBy>>,
+    Query(asked): Query<PageOf>,
+) -> Response {
+    let limit = asked.limit.unwrap_or(50);
+    if !(1..=1000).contains(&limit) {
+        return RestError::Status {
+            status: StatusCode::BAD_REQUEST,
+            message: "limit is 1 to 1000".into(),
+            details: None,
+        }
+        .into_response();
+    }
+    match visible(&remotes, &(limited, seen)).await {
+        Ok(jobs) => Json(json!({
+            "Total": jobs.len(),
+            "Running": jobs.iter().filter(|j| j.state == "Running").count(),
+            "Jobs": jobs
+                .iter()
+                .rev()
+                .skip(asked.offset.unwrap_or(0))
+                .take(limit)
+                .map(|job| to_row(&remotes, job))
+                .collect::<Vec<_>>(),
+        }))
+        .into_response(),
+        Err(e) => index_failed(e),
+    }
+}
+
 /// Lists the jobs.
 ///
 /// The moves running in the background and the latest 100 that are over, oldest first. They are kept in the index: a restart takes up the ones it was running. An account limited to projects has the jobs of its projects only. With `?expand`, the jobs themselves, as `/jobs/{id}` gives each: one request for a whole list.
@@ -548,21 +619,18 @@ pub(super) async fn list(
     let expand = params
         .get("expand")
         .is_some_and(|v| v.is_empty() || v.eq_ignore_ascii_case("true"));
-    let account = (limited, seen);
-    let jobs = match remotes.index.jobs().await {
+    let jobs = match visible(&remotes, &(limited, seen)).await {
         Ok(jobs) => jobs,
         Err(e) => return index_failed(e),
     };
-    let mut listed = Vec::new();
-    for job in &jobs {
-        match shown(&remotes, &account, job).await {
-            Ok(true) if expand => listed.push(to_json(job)),
-            Ok(true) => listed.push(json!(job.id.to_string())),
-            Ok(false) => {}
-            Err(e) => return index_failed(e),
+    let listed = jobs.iter().map(|job| {
+        if expand {
+            to_json(job)
+        } else {
+            json!(job.id.to_string())
         }
-    }
-    Json(Value::Array(listed)).into_response()
+    });
+    Json(Value::Array(listed.collect())).into_response()
 }
 
 /// A job: its state, progress and counts.
