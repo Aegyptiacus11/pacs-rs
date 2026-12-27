@@ -16,6 +16,7 @@ import { DownloadLink } from "@/components/download-link";
 import { Modalities } from "@/components/modalities";
 import { PAGE_SIZE, Pager } from "@/components/pager";
 import { FilterBox } from "@/components/search-bar";
+import { SortMenu, type Order } from "@/components/sort-menu";
 import { SeriesThumb } from "@/components/series-thumb";
 import { formatDate, formatTime, initials, isoDate, personName, plural, sexAge } from "@/lib/api";
 import { go, href } from "@/lib/route";
@@ -26,6 +27,15 @@ import { MergePatientDialog, ModifyPatientDialog } from "@/pages/modify-patient"
 
 type PatientSort = { key: PatientQuery["sort"]; desc: boolean };
 
+// the orders a phone offers, which has no column headings
+const ORDERS: (Order & { key: PatientQuery["sort"] })[] = [
+  { key: "last", desc: true, label: "Latest study first" },
+  { key: "last", desc: false, label: "Oldest study first" },
+  { key: "name", desc: false, label: "Name, A to Z" },
+  { key: "name", desc: true, label: "Name, Z to A" },
+  { key: "studies", desc: true, label: "Most studies first" },
+];
+
 /** A column's heading that sorts by it; a name starts at A, the others at the most. */
 function SortBy({ by, sort, onSort, children }: { by: PatientQuery["sort"]; sort: PatientSort; onSort: (s: PatientSort) => void; children: ReactNode }) {
   const on = sort.key === by;
@@ -34,7 +44,7 @@ function SortBy({ by, sort, onSort, children }: { by: PatientQuery["sort"]; sort
       type="button"
       aria-label={`Sort by ${children}`}
       aria-pressed={on}
-      className={cn("-mx-2 inline-flex h-7 items-center gap-1 rounded px-2 hover:bg-muted hover:text-foreground", on && "text-foreground")}
+      className={cn("-mx-2 inline-flex h-7 items-center gap-1 rounded px-2 hover:bg-muted pointer-coarse:h-9 hover:text-foreground", on && "text-foreground")}
       onClick={() => onSort({ key: by, desc: on ? !sort.desc : by !== "name" })}
     >
       {children}
@@ -51,6 +61,9 @@ export function PatientsPage({ open }: { open: string | null }) {
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: PAGE_SIZE });
   const [current, setCurrent] = useState<string | null>(open);
   const list = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  // the list scrolls, or the whole page on a phone on its side
+  const toTop = () => [list, section].forEach((r) => r.current?.scrollTo({ top: 0 }));
   useEffect(() => setCurrent(open), [open]);
   // Esc lets the chosen one go, unless it is closing something else or being typed into
   useEffect(() => {
@@ -95,13 +108,16 @@ export function PatientsPage({ open }: { open: string | null }) {
   return (
     <div className="flex h-full">
       {/* as on the studies page: the list is the page, and the chosen patient sits beside it */}
-      <section className="flex min-w-0 flex-1 flex-col">
+      <section ref={section} className="flex min-w-0 flex-1 flex-col short:overflow-y-auto">
         <div className="px-4 pt-4 pb-3 md:px-6 md:pt-5">
           <h1 className="text-lg font-semibold tracking-tight">Patients</h1>
           <p className="text-sm text-muted-foreground">{page.isPending ? "Loading…" : `${plural(total, "patient")}${q ? " match" : ""}`}</p>
           <FilterBox value={typed} onChange={setTyped} placeholder="Filter: name or patient ID…" className="mt-3 w-full sm:w-72" />
+          <div className="mt-2 md:hidden">
+            <SortMenu orders={ORDERS} sort={sort} onSort={(o) => setSort(o as PatientSort)} />
+          </div>
         </div>
-        <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Patients" className="min-h-0 flex-1 overflow-y-auto border-t outline-none">
+        <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Patients" className="min-h-0 flex-1 overflow-y-auto border-t outline-none short:flex-none short:overflow-visible">
           {/* what the columns are, where there is room for columns */}
           <div className="sticky top-0 z-10 hidden h-9 items-center gap-3 border-b bg-background px-6 text-xs font-medium text-muted-foreground md:flex">
             <span className="flex-1 pl-12">
@@ -175,11 +191,11 @@ export function PatientsPage({ open }: { open: string | null }) {
             loading={page.isPlaceholderData}
             onPage={(i) => {
               setPagination((p) => ({ ...p, pageIndex: i }));
-              list.current?.scrollTo({ top: 0 });
+              toTop();
             }}
             onPageSize={(size) => {
               setPagination({ pageIndex: 0, pageSize: size });
-              list.current?.scrollTo({ top: 0 });
+              toTop();
             }}
           />
         )}
@@ -235,7 +251,7 @@ function PatientRecord({ id, known, onClose, onDeleted }: { id: string; known: P
   if (!who) return <div className="space-y-4 p-5">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div>;
   return (
     <div className="flex min-h-full flex-col">
-      <header className="relative flex flex-wrap items-center gap-x-3 gap-y-3 border-b px-5 py-5">
+      <header className="relative flex flex-wrap items-center gap-x-2 gap-y-3 border-b bg-card md:gap-x-3 px-5 py-5 max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:py-4 md:max-lg:pr-14 short:static">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-medium text-muted-foreground ring-1 ring-border">{initials(who.name)}</span>
         {/* the name takes the first line, beside the close button, and the actions the second */}
         <div className="mr-auto min-w-0 flex-1 basis-48 pr-8">
@@ -244,10 +260,10 @@ function PatientRecord({ id, known, onClose, onDeleted }: { id: string; known: P
             {[who.patientId, sexAge(who.sex, who.birth), isoDate(who.birth) && `born ${formatDate(who.birth)}`].filter(Boolean).join(" · ")}
           </div>
         </div>
-        <Button variant="outline" onClick={() => go(href.studies(id))}>
+        <Button variant="outline" className="max-md:flex-1 max-md:[&>svg]:hidden" onClick={() => go(href.studies(id))}>
           <FileStack /> In the study list
         </Button>
-        <Button variant="outline" asChild>
+        <Button variant="outline" className="max-md:flex-1 max-md:[&>svg]:hidden" asChild>
           <DownloadLink path={`patients/${id}/archive`}>
             <Download /> Download all
           </DownloadLink>
@@ -328,9 +344,9 @@ function PatientRecord({ id, known, onClose, onDeleted }: { id: string; known: P
       </section>
 
       {picked.length > 0 && (
-        <div className="sticky bottom-0 mt-auto flex items-center gap-3 border-t bg-popover/95 px-5 py-3 backdrop-blur animate-in fade-in slide-in-from-bottom-2">
-          <Columns2 className="size-4 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate text-sm">
+        <div className="sticky bottom-0 z-10 mt-auto flex items-center gap-3 border-t bg-popover/95 px-5 py-3 backdrop-blur animate-in fade-in slide-in-from-bottom-2">
+          <Columns2 className="size-4 shrink-0 text-muted-foreground max-md:hidden" />
+          <span className="min-w-0 flex-1 text-sm md:truncate">
             {picked.length === 1 ? (
               <>
                 <span className="font-medium">{picked[0].description || "A study"}</span> <span className="text-muted-foreground">({formatDate(picked[0].date)}): tick one more to compare</span>
@@ -386,7 +402,7 @@ function TimelineStudy({ study: s, newest, ticked, onTick }: { study: Study; new
             <span>{[plural(s.series, "series", "series"), plural(s.instances, "image"), s.accession && `Acc. ${s.accession}`].filter(Boolean).join(" · ")}</span>
           </div>
         </div>
-        <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent">
+        <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm pointer-coarse:h-9 max-md:-ml-2 text-muted-foreground hover:bg-accent">
           <Checkbox checked={ticked} onCheckedChange={(v) => onTick(!!v)} aria-label="Compare this study" />
           Compare
         </label>

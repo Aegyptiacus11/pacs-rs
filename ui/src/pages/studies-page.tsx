@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { send, useRemotes } from "@/lib/remote";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -43,9 +43,11 @@ import { useUpload } from "@/components/upload";
 import { may } from "@/lib/session";
 import { Modalities } from "@/components/modalities";
 import { FilterBox } from "@/components/search-bar";
+import { SortMenu, type Order } from "@/components/sort-menu";
 import { PAGE_SIZE, Pager } from "@/components/pager";
 import { IMAGING_MODALITIES } from "@/lib/modalities";
 import { bytes, formatDate, formatTime, initials, isoDate, parseDate, personName, plural, sexAge } from "@/lib/api";
+import { PHONE, useMedia } from "@/lib/media";
 import { go, href } from "@/lib/route";
 import {
   deleteStudies,
@@ -77,7 +79,7 @@ function SortHeader({ column, children, className }: { column: any; children: Re
   const sorted = column.getIsSorted();
   return (
     <button
-      className={cn("-mx-2 inline-flex h-7 items-center gap-1 rounded px-2 hover:bg-muted hover:text-foreground", sorted && "text-foreground", className)}
+      className={cn("-mx-2 inline-flex h-7 items-center gap-1 rounded px-2 hover:bg-muted pointer-coarse:h-9 hover:text-foreground", sorted && "text-foreground", className)}
       onClick={() => column.toggleSorting(sorted === "asc")}
     >
       {children}
@@ -88,6 +90,16 @@ function SortHeader({ column, children, className }: { column: any; children: Re
 
 // the table's columns, as the server sorts them
 const SORT_KEYS: Record<string, StudyQuery["sort"]> = { name: "patient", description: "description", modality: "modality", date: "date", series: "series", instances: "images" };
+
+// the orders a phone offers, which has no column headings
+const ORDERS: Order[] = [
+  { key: "date", desc: true, label: "Newest first" },
+  { key: "date", desc: false, label: "Oldest first" },
+  { key: "name", desc: false, label: "Patient, A to Z" },
+  { key: "description", desc: false, label: "Study, A to Z" },
+  { key: "modality", desc: false, label: "Modality" },
+  { key: "instances", desc: true, label: "Most images first" },
+];
 
 export function StudiesPage({ patient, open }: { patient: string | null; open: string | null }) {
   const refresh = useRefreshStudies();
@@ -115,6 +127,9 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
   // after ↑ or ↓ past the page's end: the row to choose once the next page is in
   const [edge, setEdge] = useState<"first" | "last" | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  // the list scrolls, or the whole page on a phone on its side
+  const toTop = () => [list, section].forEach((r) => r.current?.scrollTo({ top: 0 }));
   useEffect(() => setCurrent(open), [open]);
   // Esc lets the chosen one go, unless it is closing something else or being typed into
   useEffect(() => {
@@ -207,7 +222,10 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
               <span className="truncate">{s.description || <span className="text-muted-foreground">No description</span>}</span>
-              <RowLabels labels={s.labels} />
+              {/* no room for both on a narrower table: the study's pane has them */}
+              <span className="max-lg:hidden">
+                <RowLabels labels={s.labels} />
+              </span>
             </div>
             <div className="truncate text-xs text-muted-foreground">{[s.accession && `Acc. ${s.accession}`, s.referring && `Ref. ${personName(s.referring)}`].filter(Boolean).join(" · ") || " "}</div>
           </div>
@@ -328,7 +346,7 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
 
   return (
     <div className="flex h-full">
-      <section className="flex min-w-0 flex-1 flex-col">
+      <section ref={section} className="flex min-w-0 flex-1 flex-col short:overflow-y-auto">
         <div className="flex items-center gap-4 px-4 pt-4 pb-3 md:px-6 md:pt-5">
           <div className="mr-auto min-w-0">
             <h1 className="truncate text-lg font-semibold tracking-tight">{owner ? personName(owner.name) : "Studies"}</h1>
@@ -379,6 +397,7 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
               <SlidersHorizontal /> More filters
             </Button>
           )}
+          <SortMenu orders={ORDERS} sort={{ key: sort.id, desc: sort.desc }} onSort={(o) => setSorting([{ id: o.key, desc: o.desc }])} />
           {owner && (
             <Badge variant="secondary" className="h-8 gap-1.5 rounded-md pr-1 pl-2.5 text-sm font-normal">
               <User className="size-3.5" />
@@ -410,9 +429,9 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
           )}
         </div>
 
-        <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Studies" className="min-h-0 flex-1 overflow-auto border-t outline-none">
+        <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Studies" className="min-h-0 flex-1 overflow-auto border-t outline-none short:flex-none short:overflow-visible">
           {/* on a narrow screen, two lines a study: who and what, when and how; a tap shows it whole */}
-          <ul className="md:hidden">
+          <ul className={cn("md:hidden", selected.length > 0 && "pb-32")}>
             {page.isPending &&
               Array.from({ length: 8 }, (_, i) => (
                 <li key={i} className="flex items-center justify-between gap-6 border-b px-4 py-3.5">
@@ -420,12 +439,15 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
                   <Skeleton className="h-3 w-14" />
                 </li>
               ))}
-            {visible.map(({ id, original: s }) => (
-              <li key={id}>
+            {visible.map((row) => ({ id: row.id, s: row.original, row })).map(({ id, s, row }) => (
+              <li key={id} className={cn("flex border-b", row.getIsSelected() && "bg-muted")}>
+                <label className="grid shrink-0 place-items-center pr-1 pl-4">
+                  <Checkbox aria-label="Select study" checked={row.getIsSelected()} onCheckedChange={(v) => row.toggleSelected(!!v)} />
+                </label>
                 <button
                   aria-current={id === current ? "true" : undefined}
                   onClick={() => setCurrent(id)}
-                  className="flex w-full items-start justify-between gap-3 border-b px-4 py-2.5 text-left active:bg-muted/60"
+                  className="flex min-w-0 flex-1 items-start justify-between gap-3 py-2.5 pr-4 pl-2 text-left active:bg-muted/60"
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{personName(s.name)}</span>
@@ -561,11 +583,11 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
             loading={page.isPlaceholderData}
             onPage={(i) => {
               setPagination((p) => ({ ...p, pageIndex: i }));
-              list.current?.scrollTo({ top: 0 });
+              toTop();
             }}
             onPageSize={(size) => {
               setPagination({ pageIndex: 0, pageSize: size });
-              list.current?.scrollTo({ top: 0 });
+              toTop();
             }}
           />
         )}
@@ -589,19 +611,21 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
       </aside>
 
       {selected.length > 0 && (
-        <div className="fixed inset-x-0 bottom-32 z-40 flex md:bottom-16 justify-center px-4">
-          <div className="flex flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 pl-4 shadow-lg animate-in fade-in slide-in-from-bottom-2">
-            <span className="text-sm font-medium">{plural(selected.length, "study", "studies")} selected</span>
-            <span className="mr-2 ml-2 text-sm text-muted-foreground">{selected.reduce((n, s) => n + s.instances, 0).toLocaleString()} images</span>
+        // on a phone, a sheet over the list's footer: what is ticked, then what to do with it
+        <div className="fixed inset-x-0 bottom-16 z-20 flex justify-center md:z-40 md:px-4">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl tick-bar border bg-popover p-1.5 pl-4 shadow-lg animate-in fade-in slide-in-from-bottom-2">
+            <span className="text-sm font-medium max-md:-order-2 max-md:pl-2">{plural(selected.length, "study", "studies")} selected</span>
+            <span className="mr-2 ml-2 text-sm text-muted-foreground max-md:-order-2">{selected.reduce((n, s) => n + s.instances, 0).toLocaleString()} images</span>
+            <span className="-order-1 basis-full md:hidden" />
             <Button variant="ghost" size="sm" asChild>
               <DownloadLink path={`tools/create-archive?resources=${selected.map((s) => s.id).join(",")}`}>
-                <Download /> Download ZIP
+                <Download /> <span>Download<span className="max-md:hidden"> ZIP</span></span>
               </DownloadLink>
             </Button>
             <Tooltip>
               {/* a disabled button takes no pointer: the reason is said by what holds it */}
               <TooltipTrigger asChild>
-                <span tabIndex={pair ? undefined : 0}>
+                <span tabIndex={pair ? undefined : 0} className="max-md:flex max-md:min-w-0 max-md:flex-1">
                   <Button variant="ghost" size="sm" disabled={!pair} onClick={() => pair && go(href.view(pair[0].id, null, pair[1].id))}>
                     <Columns2 /> Compare
                   </Button>
@@ -642,7 +666,7 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
             >
               <Trash2 /> Delete
             </Button>}
-            <Button variant="ghost" size="icon-sm" aria-label="Clear selection" onClick={() => setSelection({})}>
+            <Button variant="ghost" size="icon-sm" className="max-md:-order-2 max-md:ml-auto" aria-label="Clear selection" onClick={() => setSelection({})}>
               <X />
             </Button>
           </div>
@@ -801,6 +825,15 @@ function SendTargets({ studies, Item }: { studies: Study[]; Item: typeof Dropdow
 }
 
 function SendTo({ study, kind }: { study: Study; kind: "dropdown" | "context" }) {
+  // a phone has no room for a menu beside the menu: the archives are in it
+  if (useMedia(PHONE) && kind === "dropdown")
+    return (
+      <>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Send to</DropdownMenuLabel>
+        <SendTargets studies={[study]} Item={DropdownMenuItem} />
+      </>
+    );
   const [Sub, Trigger, Content, Item] =
     kind === "dropdown"
       ? [DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuItem]
@@ -844,7 +877,7 @@ function StudyPane({ study: s, onPick, onClose, onDelete }: { study: Study; onPi
   ];
   return (
     <div className="flex min-h-full flex-col">
-      <div className="flex items-center gap-3 px-5 pt-5 pb-4">
+      <div className="flex items-center gap-3 bg-card px-5 pt-5 pb-4 max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:border-b max-lg:py-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-medium text-muted-foreground ring-1 ring-border">{initials(s.name)}</span>
         <div className="min-w-0">
           <button className="block max-w-full truncate text-left font-semibold hover:underline" onClick={() => go(href.studies(s.patient))} title="All studies of this patient">
@@ -859,7 +892,7 @@ function StudyPane({ study: s, onPick, onClose, onDelete }: { study: Study; onPi
         </Button>
       </div>
 
-      <div className="border-t px-5 py-4">
+      <div className="border-t px-5 py-4 max-lg:border-t-0">
         <div className="text-base leading-snug font-medium">{s.description || <span className="text-muted-foreground">No description</span>}</div>
         <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
           <Modalities list={s.modalities} />
