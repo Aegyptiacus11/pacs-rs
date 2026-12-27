@@ -976,7 +976,7 @@ async fn without_a_login_window_presets_are_the_servers_alone() {
     let lists: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(
         lists["defaults"][1],
-        json!({"id": "default-liver", "label": "Liver", "width": 160.0, "center": 60.0})
+        json!({"id": "default-liver", "label": "Liver", "modality": "CT", "width": 160.0, "center": 60.0})
     );
     assert_eq!(lists["mine"], json!([]));
 

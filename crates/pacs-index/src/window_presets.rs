@@ -1,6 +1,7 @@
-//! The viewer's window presets: a name, a width and a level. A preset with no owner is one of
+//! The viewer's window presets: a name, a width and a level, for the
+//! images of one modality or of every one. A preset with no owner is one of
 //! the server's defaults; one with an owner is that user's own. Each list (the defaults, or one
-//! user's) is kept in its order, and holds a name once, whatever its case. Who may change which
+//! user's) is kept in its order, and holds a name once for each modality, whatever its case. Who may change which
 //! list is the server's business.
 
 use sqlx::Row;
@@ -15,6 +16,8 @@ pub struct StoredWindowPreset {
     /// The user it belongs to; `None` for a default.
     pub owner: Option<String>,
     pub label: String,
+    /// The modality it is for (`CT`); `None` for every one.
+    pub modality: Option<String>,
     pub width: f64,
     pub center: f64,
 }
@@ -24,12 +27,13 @@ fn preset(row: &AnyRow) -> Result<StoredWindowPreset, Error> {
         id: row.try_get("id")?,
         owner: row.try_get("owner_id")?,
         label: row.try_get("label")?,
+        modality: Some(row.try_get::<String, _>("modality")?).filter(|m| !m.is_empty()),
         width: row.try_get("window_width")?,
         center: row.try_get("window_center")?,
     })
 }
 
-const COLUMNS: &str = "id, owner_id, label, window_width, window_center";
+const COLUMNS: &str = "id, owner_id, label, modality, window_width, window_center";
 
 /// `owner` as the lists are matched on: a user's id, or the empty string for the defaults
 /// (no user has an empty id).
@@ -58,33 +62,38 @@ impl Index {
             .collect()
     }
 
-    /// Whether `label` is taken in `owner`'s list by another preset than `except`.
+    /// Whether `label` is taken in `owner`'s list, for `modality`, by another preset than
+    /// `except`.
     async fn window_label_taken(
         tx: &mut sqlx::Transaction<'_, sqlx::Any>,
         owner: Option<&str>,
         label: &str,
+        modality: Option<&str>,
         except: &str,
     ) -> Result<bool, Error> {
         let sql = format!(
-            "SELECT id FROM ui_window_presets WHERE {IN_LIST} AND lower(label) = lower($2) AND id <> $3"
+            "SELECT id FROM ui_window_presets WHERE {IN_LIST} AND lower(label) = lower($2) AND id <> $3
+               AND modality = $4"
         );
         let taken: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(key(owner))
             .bind(label)
             .bind(except)
+            .bind(modality.unwrap_or(""))
             .fetch_optional(&mut **tx)
             .await?;
         Ok(taken.is_some())
     }
 
     /// Adds `preset` at the end of its list, unless the list already holds `limit` presets
-    /// or one of its name ([`Error::Conflict`] either way).
+    /// or one of its name for its modality ([`Error::Conflict`] either way).
     pub async fn add_window_preset(
         &self,
         preset: &StoredWindowPreset,
         limit: usize,
     ) -> Result<(), Error> {
         let owner = preset.owner.as_deref();
+        let modality = preset.modality.as_deref();
         let mut tx = self.begin_write().await?;
         let sql = format!("SELECT COUNT(*), MAX(position) FROM ui_window_presets WHERE {IN_LIST}");
         let row = sqlx::query(sqlx::AssertSqlSafe(sql))
@@ -98,7 +107,7 @@ impl Index {
                 "a list keeps at most {limit} presets"
             )));
         }
-        if Self::window_label_taken(&mut tx, owner, &preset.label, &preset.id).await? {
+        if Self::window_label_taken(&mut tx, owner, &preset.label, modality, &preset.id).await? {
             return Err(Error::Conflict(format!(
                 "the list already has a preset named {}",
                 preset.label
@@ -106,8 +115,8 @@ impl Index {
         }
         sqlx::query(
             "INSERT INTO ui_window_presets
-               (id, owner_id, label, window_width, window_center, position, updated_ms)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+               (id, owner_id, label, window_width, window_center, position, updated_ms, modality)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(&preset.id)
         .bind(owner)
@@ -116,18 +125,20 @@ impl Index {
         .bind(preset.center)
         .bind(last.map_or(0, |p| p + 1))
         .bind(now_ms())
+        .bind(modality.unwrap_or(""))
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
         Ok(())
     }
 
-    /// Changes the name and values of preset `preset.id` in `preset.owner`'s list; whether it
+    /// Changes the name, modality and values of preset `preset.id` in `preset.owner`'s list; whether it
     /// was there. A name another preset of the list has is an [`Error::Conflict`].
     pub async fn change_window_preset(&self, preset: &StoredWindowPreset) -> Result<bool, Error> {
         let owner = preset.owner.as_deref();
+        let modality = preset.modality.as_deref();
         let mut tx = self.begin_write().await?;
-        if Self::window_label_taken(&mut tx, owner, &preset.label, &preset.id).await? {
+        if Self::window_label_taken(&mut tx, owner, &preset.label, modality, &preset.id).await? {
             return Err(Error::Conflict(format!(
                 "the list already has a preset named {}",
                 preset.label
@@ -135,7 +146,7 @@ impl Index {
         }
         let sql = format!(
             "UPDATE ui_window_presets SET label = $2, window_width = $3, window_center = $4,
-               updated_ms = $5 WHERE id = $6 AND {IN_LIST}"
+               updated_ms = $5, modality = $7 WHERE id = $6 AND {IN_LIST}"
         );
         let done = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(key(owner))
@@ -144,6 +155,7 @@ impl Index {
             .bind(preset.center)
             .bind(now_ms())
             .bind(&preset.id)
+            .bind(modality.unwrap_or(""))
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;

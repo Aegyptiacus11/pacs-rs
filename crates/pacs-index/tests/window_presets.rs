@@ -13,6 +13,7 @@ fn preset(
         id: id.into(),
         owner: owner.map(Into::into),
         label: label.into(),
+        modality: None,
         width,
         center,
     }
@@ -32,6 +33,8 @@ async fn the_defaults_start_as_the_viewers_five() {
         );
         assert_eq!((defaults[2].width, defaults[2].center), (1500.0, -600.0));
         assert!(defaults.iter().all(|p| p.owner.is_none()));
+        // Hounsfield units: for a CT, not an MR
+        assert!(defaults.iter().all(|p| p.modality.as_deref() == Some("CT")));
     }
 }
 
@@ -75,8 +78,12 @@ async fn a_users_presets_are_their_own() {
 #[tokio::test]
 async fn a_name_is_once_in_a_list_whatever_its_case() {
     for index in common::indexes().await {
+        let for_ct = |mut p: StoredWindowPreset| {
+            p.modality = Some("CT".into());
+            p
+        };
         let taken = index
-            .add_window_preset(&preset("d", None, "LIVER", 100.0, 0.0), 50)
+            .add_window_preset(&for_ct(preset("d", None, "LIVER", 100.0, 0.0)), 50)
             .await;
         assert!(matches!(taken, Err(Error::Conflict(_))), "{taken:?}");
         // in a user's list it is free
@@ -86,12 +93,45 @@ async fn a_name_is_once_in_a_list_whatever_its_case() {
             .unwrap();
         // renaming onto another's name is refused; keeping one's own is not
         let onto = index
-            .change_window_preset(&preset("default-bone", None, "lung", 1.0, 0.0))
+            .change_window_preset(&for_ct(preset("default-bone", None, "lung", 1.0, 0.0)))
             .await;
         assert!(matches!(onto, Err(Error::Conflict(_))), "{onto:?}");
         assert!(
             index
-                .change_window_preset(&preset("default-bone", None, "BONE", 2000.0, 300.0))
+                .change_window_preset(&for_ct(preset("default-bone", None, "BONE", 2000.0, 300.0)))
+                .await
+                .unwrap()
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_preset_is_for_one_modality_or_every_one() {
+    for index in common::indexes().await {
+        let brain = |id: &str, modality: Option<&str>| StoredWindowPreset {
+            modality: modality.map(Into::into),
+            ..preset(id, None, "Brain", 600.0, 300.0)
+        };
+        // the CT default has the name for a CT only
+        index
+            .add_window_preset(&brain("mr", Some("MR")), 50)
+            .await
+            .unwrap();
+        index
+            .add_window_preset(&brain("any", None), 50)
+            .await
+            .unwrap();
+        let again = index.add_window_preset(&brain("mr2", Some("MR")), 50).await;
+        assert!(matches!(again, Err(Error::Conflict(_))), "{again:?}");
+        let list = index.window_presets(None).await.unwrap();
+        let of = |id: &str| list.iter().find(|p| p.id == id).unwrap().modality.clone();
+        assert_eq!((of("mr"), of("any")), (Some("MR".into()), None));
+        // changed onto a modality that has the name is refused, onto a free one is not
+        let onto = index.change_window_preset(&brain("any", Some("CT"))).await;
+        assert!(matches!(onto, Err(Error::Conflict(_))), "{onto:?}");
+        assert!(
+            index
+                .change_window_preset(&brain("any", Some("PT")))
                 .await
                 .unwrap()
         );
