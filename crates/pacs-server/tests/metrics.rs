@@ -158,7 +158,7 @@ fn associations_are_counted_while_they_last() {
     let open = || pacs_core::metrics::ASSOCIATIONS_OPEN.load(Ordering::Relaxed);
     let accepted = || pacs_core::metrics::ASSOCIATIONS_ACCEPTED.load(Ordering::Relaxed);
     let (before, before_accepted) = (open(), accepted());
-    let association = pacs_core::metrics::OpenAssociation::new("10.0.0.7:4100", "CT1", "PACSRS");
+    let association = pacs_core::metrics::OpenAssociation::new("10.0.0.7:4100", "CT1", "PACS");
     assert_eq!(open(), before + 1);
     assert_eq!(accepted(), before_accepted + 1);
     association.served(3, 1, 0);

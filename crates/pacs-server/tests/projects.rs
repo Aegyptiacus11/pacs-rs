@@ -104,7 +104,7 @@ fn the_projects_file_is_checked() {
         r#"[{"ae_title": "A_TITLE_LONGER_THAN_16", "profile": {"name": "a"}}]"#,
         r#"[{"ae_title": "A", "profile": {"name": "a", "options": ["clean-graphics"]}}]"#,
         r#"[{"ae_title": "A", "profile": {"name": "a"}}, {"ae_title": "A", "profile": {"name": "b"}}]"#,
-        r#"[{"ae_title": "PACSRS", "profile": {"name": "a"}}]"#,
+        r#"[{"ae_title": "PACS", "profile": {"name": "a"}}]"#,
         r#"[{"ae_title": "A", "profile": {"name": "a"}, "colour": "blue"}]"#,
         r#"{"not": "a list"}"#,
     ] {

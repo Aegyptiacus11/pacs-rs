@@ -99,7 +99,7 @@ async fn listening(dir: &Path, extra: &[&str]) -> (Archive, SocketAddr) {
     (archive, address)
 }
 
-/// C-ECHO from a pacs-rs configured with `extra` to the AE `PACSRS` at `host:port`,
+/// C-ECHO from a pacs-rs configured with `extra` to the AE `PACS` at `host:port`,
 /// reached as `suffix` says (`/tls` or nothing).
 async fn echo(
     dir: &Path,
@@ -108,7 +108,7 @@ async fn echo(
     port: u16,
     suffix: &str,
 ) -> Result<(), String> {
-    let remote = format!("there=PACSRS@{host}:{port}{suffix}");
+    let remote = format!("there=PACS@{host}:{port}{suffix}");
     let mut args = vec![
         "--dimse-remotes",
         remote.as_str(),
@@ -236,7 +236,7 @@ async fn pacs_rs_calls_pacs_rs_over_tls() {
         &caller,
         &[
             "--dimse-remotes",
-            &format!("there=PACSRS@127.0.0.1:{port}/tls"),
+            &format!("there=PACS@127.0.0.1:{port}/tls"),
             "--dimse-tls-ca-file",
             &ca_file,
             "--dimse-tls-cert-file",
@@ -254,7 +254,7 @@ async fn pacs_rs_calls_pacs_rs_over_tls() {
     let meta = u32::from_le_bytes(file[140..144].try_into().unwrap()) as usize;
     let mut association = ClientAssociationOptions::new()
         .calling_ae_title("CALLER")
-        .called_ae_title("PACSRS")
+        .called_ae_title("PACS")
         .with_presentation_context(CT, vec!["1.2.840.10008.1.2.1"])
         .tls_config(tls)
         .server_name("127.0.0.1")
@@ -515,7 +515,7 @@ async fn over_tls_an_ae_titles_capabilities_hold_per_operation() {
         let remote = config.remote("there").unwrap().clone();
         pacs_dimse::echo(&remote, &AeTitle::new("CALLER").unwrap(), WAIT).await
     };
-    assert!(call("PACSRS").await.is_ok());
+    assert!(call("PACS").await.is_ok());
     match call("RESEARCH").await {
         Err(pacs_dimse::EchoError::Status(status)) => {
             assert_eq!(status, Status::SOP_CLASS_NOT_SUPPORTED)

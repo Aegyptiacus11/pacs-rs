@@ -73,7 +73,7 @@ fn dimse_is_off_unless_a_port_is_given() {
     let settings = settings_in(dir.path(), &[]);
     assert_eq!(settings.dimse_listen, None);
     let config = dimse_config(&settings).unwrap();
-    assert_eq!(config.ae_title.as_str(), "PACSRS");
+    assert_eq!(config.ae_title.as_str(), "PACS");
     assert_eq!(config.max_associations, 16);
     assert_eq!(config.timeout, std::time::Duration::from_secs(30));
     assert!(config.directory.is_empty() && config.extra_ae_titles.is_empty());
@@ -229,7 +229,7 @@ async fn a_c_store_shows_in_the_rest_api_and_the_study_list() {
 
     let mut association = ClientAssociationOptions::new()
         .calling_ae_title("STORESCU")
-        .called_ae_title("PACSRS")
+        .called_ae_title("PACS")
         .with_presentation_context(CT, vec!["1.2.840.10008.1.2.1"])
         .establish_async(addr)
         .await
@@ -906,7 +906,7 @@ async fn the_page_of_jobs_names_the_project_a_move_goes_into() {
     // what the other side registers
     assert_eq!(
         get(&app, "/ui/api/connection").await.1,
-        json!({"AETitle": "PACSRS", "Port": 11112, "TLS": false})
+        json!({"AETitle": "PACS", "Port": 11112, "TLS": false})
     );
     let (status, started) = send(
         &app,
@@ -1036,7 +1036,7 @@ async fn what_an_association_stored_and_one_that_was_refused_are_in_the_audit_tr
         (second.instance_uid(0), second.slice_bytes(0)),
         (first.instance_uid(1), first.slice_bytes(1)),
     ];
-    store_over(addr, "MODALITY1", "PACSRS", &files).await;
+    store_over(addr, "MODALITY1", "PACS", &files).await;
     let lines = audit_lines(dir.path(), 2).await;
     let sender = "<ActiveParticipant UserID=\"MODALITY1\" AlternativeUserID=\"AETITLES=MODALITY1\" UserIsRequestor=\"true\" NetworkAccessPointID=\"127.0.0.1\" NetworkAccessPointTypeCode=\"2\"><RoleIDCode csd-code=\"110153\"";
     has(
@@ -1045,7 +1045,7 @@ async fn what_an_association_stored_and_one_that_was_refused_are_in_the_audit_tr
             "<EventID csd-code=\"110104\"",
             "EventActionCode=\"C\"",
             sender,
-            "AlternativeUserID=\"AETITLES=PACSRS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110152\"",
+            "AlternativeUserID=\"AETITLES=PACS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110152\"",
             &format!("ParticipantObjectID=\"{}\"", first.study_uid()),
             &format!("<SOPClass UID=\"{CT}\" NumberOfInstances=\"2\"/>"),
             "<ParticipantObjectName>DOE^JANE</ParticipantObjectName>",
@@ -1062,7 +1062,7 @@ async fn what_an_association_stored_and_one_that_was_refused_are_in_the_audit_tr
     );
 
     // The same study sent again was held already: a Read. Every association is written.
-    store_over(addr, "MODALITY1", "PACSRS", &files[..1]).await;
+    store_over(addr, "MODALITY1", "PACS", &files[..1]).await;
     let lines = audit_lines(dir.path(), 3).await;
     has(
         &lines[2],
@@ -1076,7 +1076,7 @@ async fn what_an_association_stored_and_one_that_was_refused_are_in_the_audit_tr
     // An association that stores nothing (an echo would be one) leaves nothing; one to an
     // AE title this server does not have is a node that was not let in, once however
     // often it tries.
-    store_over(addr, "MODALITY1", "PACSRS", &[]).await;
+    store_over(addr, "MODALITY1", "PACS", &[]).await;
     for _ in 0..2 {
         let refused = ClientAssociationOptions::new()
             .calling_ae_title("MODALITY1")
@@ -1110,7 +1110,7 @@ async fn query_as(
     calling: &str,
     patient_id: &str,
 ) -> Result<usize, pacs_dimse::FindError> {
-    let remote: pacs_dimse::RemoteAe = format!("here=PACSRS@127.0.0.1:{}", addr.port())
+    let remote: pacs_dimse::RemoteAe = format!("here=PACS@127.0.0.1:{}", addr.port())
         .parse()
         .unwrap();
     let query = pacs_dimse::StudyQuery {
@@ -1165,7 +1165,7 @@ async fn a_query_over_dimse_and_one_that_is_refused_are_in_the_audit_trail() {
             "EventActionCode=\"E\"",
             "EventOutcomeIndicator=\"0\"",
             "<ActiveParticipant UserID=\"VIEWER\" AlternativeUserID=\"AETITLES=VIEWER\" UserIsRequestor=\"true\" NetworkAccessPointID=\"127.0.0.1\" NetworkAccessPointTypeCode=\"2\"><RoleIDCode csd-code=\"110153\"",
-            "AlternativeUserID=\"AETITLES=PACSRS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110152\"",
+            "AlternativeUserID=\"AETITLES=PACS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110152\"",
             "ParticipantObjectID=\"1.2.840.10008.5.1.4.1.2.2.1\" ParticipantObjectTypeCode=\"2\" ParticipantObjectTypeCodeRole=\"3\"",
             "originalText=\"SOP Class UID\"",
             "<ParticipantObjectQuery>",
@@ -1266,7 +1266,7 @@ async fn a_move_asked_over_dimse_is_in_the_audit_trail() {
         pacs_server::audit::open_audit(&settings).unwrap(),
         std::future::pending(),
     ));
-    let here: pacs_dimse::RemoteAe = format!("here=PACSRS@127.0.0.1:{}", addr.port())
+    let here: pacs_dimse::RemoteAe = format!("here=PACS@127.0.0.1:{}", addr.port())
         .parse()
         .unwrap();
     let ask = async |calling: &str, destination: &str| {
@@ -1301,7 +1301,7 @@ async fn a_move_asked_over_dimse_is_in_the_audit_trail() {
             "EventActionCode=\"R\"",
             "EventOutcomeIndicator=\"0\"",
             // from this server under the title that was called, to the destination
-            "AlternativeUserID=\"AETITLES=PACSRS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110153\"",
+            "AlternativeUserID=\"AETITLES=PACS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110153\"",
             "<ActiveParticipant UserID=\"ARCHIVE2\" AlternativeUserID=\"AETITLES=ARCHIVE2\" UserIsRequestor=\"false\" NetworkAccessPointID=\"127.0.0.1\" NetworkAccessPointTypeCode=\"1\"><RoleIDCode csd-code=\"110152\"",
             // for the AE that asked
             "<ActiveParticipant UserID=\"VIEWER\" AlternativeUserID=\"AETITLES=VIEWER\" UserIsRequestor=\"true\" NetworkAccessPointID=\"127.0.0.1\" NetworkAccessPointTypeCode=\"2\"/>",
@@ -1376,7 +1376,7 @@ async fn a_get_asked_over_dimse_is_in_the_audit_trail() {
     // the requester proposes to be the Storage SCP of CT (PS3.7 D.3.3.4)
     let mut association = ClientAssociationOptions::new()
         .calling_ae_title("VIEWER")
-        .called_ae_title("PACSRS")
+        .called_ae_title("PACS")
         .with_presentation_context(GET, vec!["1.2.840.10008.1.2.1"])
         .with_presentation_context(CT, vec!["1.2.840.10008.1.2.1"])
         .with_role_selection(CT, true, true)
@@ -1429,7 +1429,7 @@ async fn a_get_asked_over_dimse_is_in_the_audit_trail() {
         &[
             "<EventID csd-code=\"110104\"",
             "EventActionCode=\"R\"",
-            "AlternativeUserID=\"AETITLES=PACSRS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110153\"",
+            "AlternativeUserID=\"AETITLES=PACS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110153\"",
             // the AE that asked is the one that received
             "<ActiveParticipant UserID=\"VIEWER\" AlternativeUserID=\"AETITLES=VIEWER\" UserIsRequestor=\"true\" NetworkAccessPointID=\"127.0.0.1\" NetworkAccessPointTypeCode=\"2\"><RoleIDCode csd-code=\"110152\"",
             &format!("ParticipantObjectID=\"{}\"", series.study_uid()),
@@ -1590,7 +1590,7 @@ async fn left_running(
     let archive = open_archive(&settings).await.unwrap();
     let index = archive.index().clone();
     let id = index
-        .create_job("C-MOVE", "qr", "PACSRS", Some("NEMA-1"), &["2.25.1".into()])
+        .create_job("C-MOVE", "qr", "PACS", Some("NEMA-1"), &["2.25.1".into()])
         .await
         .unwrap();
     // its server stopped: the heartbeat went silent a minute ago
@@ -1921,7 +1921,7 @@ async fn a_study_is_sent_to_a_destination() {
     has(
         begun,
         &[
-            "AlternativeUserID=\"AETITLES=PACSRS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110153\"",
+            "AlternativeUserID=\"AETITLES=PACS\" UserIsRequestor=\"false\"><RoleIDCode csd-code=\"110153\"",
             "<ActiveParticipant UserID=\"ARCHIVE2\"",
             &format!("ParticipantObjectID=\"{}\"", first.study_uid()),
             "<ParticipantObjectName>DOE^JANE</ParticipantObjectName>",
@@ -2107,7 +2107,7 @@ fn capabilities_name_an_ae_title_of_pacs_rs_once() {
     assert_eq!(config.capabilities.len(), 1);
     for (capabilities, said) in [
         ("ELSEWHERE=storage", "not one of this server's AE titles"),
-        ("PACSRS=storage,PACSRS=find", "twice"),
+        ("PACS=storage,PACS=find", "twice"),
     ] {
         let error = dimse_config(&settings_in(
             dir.path(),

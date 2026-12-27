@@ -20,11 +20,6 @@ fn main() {
         fail("letters, digits, `-` and `_` only: it goes into DICOM identifiers and HTTP headers");
     }
     let upper = name.to_ascii_uppercase();
-    // An AE title (PS3.5 VR AE): the name in capitals, letters and digits only.
-    let ae: String = upper.chars().filter(char::is_ascii_alphanumeric).collect();
-    if ae.is_empty() {
-        fail("needs a letter or a digit for the default AE title");
-    }
     // Implementation Version Name (0002,0013), VR SH: 16 characters at most.
     let version_name = format!("{upper} {}", env::var("CARGO_PKG_VERSION").unwrap());
     if version_name.len() > 16 {
@@ -38,8 +33,6 @@ fn main() {
         format!(
             "/// The product's name, as written where a program names itself.\n\
              pub const PRODUCT: &str = {name:?};\n\
-             /// The default AE title: the name in capitals, letters and digits only.\n\
-             pub const DEFAULT_AE_TITLE: &str = {ae:?};\n\
              /// Implementation Version Name (0002,0013) of the files and associations the server makes.\n\
              pub const IMPLEMENTATION_VERSION_NAME: &str = {version_name:?};\n"
         ),

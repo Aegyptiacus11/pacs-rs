@@ -122,7 +122,7 @@ async fn find_move_and_get_from_pacs_rs() {
     let mut config = config();
     config.directory = pacs_dimse::Directory::new(
         vec![
-            "tools=PACSRS@127.0.0.1:11112".parse().unwrap(),
+            "tools=PACS@127.0.0.1:11112".parse().unwrap(),
             format!("receiver=STORESCP@127.0.0.1:{}", receiver.1)
                 .parse()
                 .unwrap(),

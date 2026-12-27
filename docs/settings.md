@@ -133,7 +133,7 @@ The DICOM network protocol: see [DIMSE](dimse.md), and [DIMSE over TLS](dimse.md
 | Variable | Default | |
 |---|---|---|
 | `PACS_DIMSE_LISTEN` | off | address for DIMSE, e.g. `0.0.0.0:11112` |
-| `PACS_DIMSE_AE_TITLE` | `PACSRS` | pacs-rs's AE title, called and calling |
+| `PACS_DIMSE_AE_TITLE` | `PACS` | pacs-rs's AE title, called and calling. It was `PACSRS` by default before 0.22.0: a server that other systems registered under that name sets it here, or takes it as well with `PACS_DIMSE_EXTRA_AE_TITLES` |
 | `PACS_DIMSE_EXTRA_AE_TITLES` | none | further called AE titles accepted, comma-separated |
 | `PACS_DIMSE_REMOTES` | none | remote AEs, comma-separated, each `id=AE_TITLE@host:port`, with `/tls` after the port for one reached [over TLS](dimse.md#dimse-over-tls); they are also the AE titles whose [searches](dimse.md#being-searched) are answered |
 | `PACS_DIMSE_MOVE_DESTINATIONS` | none | the remote AEs studies may be sent to, by their `id`, comma-separated: the destinations a C-MOVE asked of pacs-rs may name, and those [sending](dimse.md) and forwarding send to. An archive pacs-rs only reads from is left out |

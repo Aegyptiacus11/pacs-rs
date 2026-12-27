@@ -479,7 +479,7 @@ async fn the_study_list_comes_a_page_at_a_time() {
     let (_, _, body) = call(&app, get("/ui/api/connection")).await;
     assert_eq!(
         json(body),
-        json!({"AETitle": "PACSRS", "Port": null, "TLS": false})
+        json!({"AETitle": "PACS", "Port": null, "TLS": false})
     );
 
     for bad in [

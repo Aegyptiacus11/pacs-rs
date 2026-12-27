@@ -582,7 +582,7 @@ async fn the_trail_is_appended_to_and_kept_private() {
     let audit = open_audit(&settings).unwrap();
     assert!(audit.is_on());
     audit.application(true, &[]);
-    audit.application(false, &["PACSRS".into(), "RESEARCH".into()]);
+    audit.application(false, &["PACS".into(), "RESEARCH".into()]);
 
     let text = std::fs::read_to_string(&path).unwrap();
     let lines: Vec<&str> = text.lines().collect();
@@ -603,7 +603,7 @@ async fn the_trail_is_appended_to_and_kept_private() {
         lines[2],
         &[
             "originalText=\"Application Stop\"",
-            "AlternativeUserID=\"AETITLES=PACSRS;RESEARCH\"",
+            "AlternativeUserID=\"AETITLES=PACS;RESEARCH\"",
         ],
     );
 

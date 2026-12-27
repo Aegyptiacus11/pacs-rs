@@ -85,7 +85,7 @@ async fn server(dir: &Path, extra: &[&str]) -> (Router, SocketAddr) {
 async fn answers(server: SocketAddr, calling: &str) -> bool {
     let target = RemoteAe {
         id: "server".into(),
-        ae_title: AeTitle::new("PACSRS").unwrap(),
+        ae_title: AeTitle::new("PACS").unwrap(),
         host: "127.0.0.1".into(),
         port: server.port(),
         secure: false,
