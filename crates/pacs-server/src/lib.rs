@@ -1306,6 +1306,10 @@ pub fn app_with_audit(
             project_titles.clone(),
             archive.index().clone(),
             in_use,
+            settings.ui.then(|| modalities::OwnAddress {
+                port: settings.dimse_listen.map(|address| address.port()),
+                tls: settings.dimse_tls_cert_file.is_some(),
+            }),
         ));
     let index = archive.index().clone();
     let audit_index = index.clone();
