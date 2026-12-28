@@ -1,4 +1,5 @@
-// Pixels for thumbnails: one frame fetched as Explicit VR Little Endian and windowed onto a canvas.
+// Pixels for thumbnails: one frame, fetched as Explicit VR Little Endian or, when the server cannot
+// make that of how it is stored, as stored and decoded here, windowed onto a canvas.
 
 import { HttpError, WEB } from "@/lib/api";
 import { authFetch } from "@/lib/session";
@@ -20,6 +21,7 @@ export function imageInfo(meta) {
     rows: num(meta, "00280010", 0),
     columns: num(meta, "00280011", 0),
     bitsAllocated: num(meta, "00280100", 16),
+    bitsStored: num(meta, "00280101", num(meta, "00280100", 16)),
     signed: num(meta, "00280103", 0) === 1,
     samples: num(meta, "00280002", 1),
     planar: num(meta, "00280006", 0),
@@ -32,11 +34,12 @@ export function imageInfo(meta) {
   };
 }
 
-// the first part of a multipart/related answer
+// the first part of a multipart/related answer, and the transfer syntax its header names
 export function firstPart(buffer, contentType) {
   const boundary = /boundary="?([^";]+)"?/i.exec(contentType)?.[1];
   const data = new Uint8Array(buffer);
-  if (!boundary) return data;
+  const syntaxIn = (header) => /transfer-syntax="?([\d.]+)/i.exec(header)?.[1] ?? null;
+  if (!boundary) return { data, syntax: syntaxIn(contentType) };
   const find = (needle, from) => {
     outer: for (let i = from; i <= data.length - needle.length; i++) {
       for (let j = 0; j < needle.length; j++) if (data[i + j] !== needle[j]) continue outer;
@@ -46,19 +49,41 @@ export function firstPart(buffer, contentType) {
   };
   const start = find([13, 10, 13, 10], 0) + 4;
   const end = find(new TextEncoder().encode(`\r\n--${boundary}`), start);
-  return data.slice(start, end < 0 ? data.length : end);
+  return { data: data.slice(start, end < 0 ? data.length : end), syntax: syntaxIn(new TextDecoder().decode(data.subarray(0, start))) };
 }
 
 export const FRAME_ACCEPT = 'multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1';
 
+// as stored, in the words the viewer's loader asks with: the browser keeps one answer for both
+export const STORED_ACCEPT = "multipart/related; type=application/octet-stream; transfer-syntax=*";
+
+async function fetchFrame(url, accept) {
+  const response = await authFetch(url, { headers: { Accept: accept } });
+  if (!response.ok) throw new HttpError(response.status, `frame: ${response.status}`);
+  return firstPart(await response.arrayBuffer(), response.headers.get("content-type") || "");
+}
+
 // one frame, as modality values (mono) or RGB bytes
 export async function loadFrame(instanceUrl, frame, info) {
-  const response = await authFetch(new URL(`${instanceUrl}/frames/${frame}`, WEB), { headers: { Accept: FRAME_ACCEPT } });
-  if (!response.ok) throw new HttpError(response.status, `frame: ${response.status}`);
-  const raw = firstPart(await response.arrayBuffer(), response.headers.get("content-type") || "");
+  const url = new URL(`${instanceUrl}/frames/${frame}`, WEB);
+  try {
+    return frameOf((await fetchFrame(url, FRAME_ACCEPT)).data, info);
+  } catch (e) {
+    // 406: stored in a way the server does not decode (JPEG Lossless, JPEG 2000…)
+    if (!(e instanceof HttpError) || e.status !== 406) throw e;
+  }
+  const { data, syntax } = await fetchFrame(url, STORED_ACCEPT);
+  const { decodeStored } = await import("@/lib/decode");
+  const { pixels, ...as } = await decodeStored(data, syntax, info);
+  return frameOf(pixels, { ...info, ...as });
+}
+
+// a frame's native bytes, little-endian, as `info` describes them
+function frameOf(raw, info) {
   const { rows, columns, samples, bitsAllocated, signed, slope, intercept } = info;
   const count = rows * columns;
   if (!count) throw new Error("no image size");
+  if (raw.length < (count * samples * bitsAllocated) / 8) throw new Error("a frame cut short");
   if (samples === 3) {
     const rgb = new Uint8Array(count * 3);
     for (let i = 0; i < count; i++)
