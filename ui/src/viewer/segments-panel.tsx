@@ -8,7 +8,7 @@ import type { OverlayState, Viewer } from "@/viewer/controller";
 
 export function SegmentsPanel({ viewer, list, fill, onClose }: { viewer: Viewer; list: OverlayState[]; fill: number; onClose: () => void }) {
   return (
-    <section aria-label="Segmentations" className="absolute top-2 right-2 z-20 flex max-h-[calc(100%-1rem)] w-72 flex-col rounded-lg border bg-popover/95 text-sm shadow-lg backdrop-blur">
+    <section aria-label="Segmentations" className="absolute top-2 right-2 z-20 flex max-h-[calc(100%-1rem)] w-72 flex-col max-md:top-auto max-md:bottom-2 max-md:left-2 max-md:max-h-[45%] max-md:w-auto rounded-lg border bg-popover/95 text-sm shadow-lg backdrop-blur">
       <div className="flex items-center justify-between border-b py-1.5 pr-1.5 pl-3">
         <h2 className="font-medium">Segmentations</h2>
         <Button variant="ghost" size="icon-sm" aria-label="Close the segmentations" onClick={onClose}>

@@ -92,9 +92,9 @@ export function LabelEditor({ labels, onAdd, onRemove }: { labels: string[]; onA
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {labels.map((l) => (
-        <LabelChip key={l} label={l} className="h-6 text-xs">
+        <LabelChip key={l} label={l} className="h-6 text-xs pointer-coarse:h-8 pointer-coarse:px-2.5">
           {onRemove && (
-            <button type="button" aria-label={`Remove the label ${l}`} className="-mr-1 grid size-4 place-items-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground" onClick={() => onRemove(l)}>
+            <button type="button" aria-label={`Remove the label ${l}`} className="-mr-1 grid size-4 place-items-center rounded-full pointer-coarse:-mr-2 pointer-coarse:size-7 text-muted-foreground hover:bg-foreground/10 hover:text-foreground" onClick={() => onRemove(l)}>
               <X className="size-3" />
             </button>
           )}
@@ -103,7 +103,7 @@ export function LabelEditor({ labels, onAdd, onRemove }: { labels: string[]; onA
       {!labels.length && !onAdd && <span className="text-sm text-muted-foreground">None</span>}
       {onAdd && (
         <LabelPicker except={labels} onPick={onAdd}>
-          <Button variant="ghost" size="sm" className="h-6 rounded-full px-2 text-xs text-muted-foreground">
+          <Button variant="ghost" size="sm" className="h-6 rounded-full px-2 text-xs text-muted-foreground pointer-coarse:h-8">
             <Plus /> Add label
           </Button>
         </LabelPicker>

@@ -123,7 +123,7 @@ function DateField({ label, value, onChange, after, before, studyDays, firstYear
           <button
             type="button"
             aria-label={`Pick the ${label.toLowerCase()} date`}
-            className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 pointer-coarse:size-9 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <CalendarRange className="size-4" />
           </button>
@@ -184,7 +184,7 @@ export function DateFilter({ span, dates, count, onApply }: { span: Span; dates:
               <span
                 role="button"
                 aria-label="Any date"
-                className="-mr-1 grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="relative -mr-1 grid size-5 place-items-center rounded pointer-coarse:size-6 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -205,7 +205,7 @@ export function DateFilter({ span, dates, count, onApply }: { span: Span; dates:
           }}
         >
           {/* the usual few, side by side, each with its studies */}
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-3 gap-1 sm:grid-cols-5">
             {shortcuts().map(([label, s]) => (
               <button
                 key={label}

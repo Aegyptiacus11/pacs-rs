@@ -57,7 +57,7 @@ function Block({ title, count, link, children }: { title: string; count?: string
         <h2 className="text-sm font-semibold">{title}</h2>
         {count && <span className="text-xs text-muted-foreground">{count}</span>}
         {link && (
-          <a href={link.to} className="ml-auto text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          <a href={link.to} className="-my-2 ml-auto py-2 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             {link.label}
           </a>
         )}
@@ -223,7 +223,7 @@ export function ServerPage() {
             ) : d.log.length === 0 ? (
               <Empty>Nothing logged at warning or error since the server started.</Empty>
             ) : (
-              <ol className="max-h-[calc(100dvh-16rem)] divide-y overflow-y-auto rounded-md border">
+              <ol className="divide-y lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto rounded-md border">
                 {d.log.map((l, i) => (
                   <li key={`${l.time_ms}-${i}`} className="px-4 py-2.5">
                     <div className="flex items-baseline gap-2 text-xs">

@@ -84,7 +84,7 @@ function Act({ label, onClick, disabled, children }: { label: string; onClick: (
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8" aria-label={label} onClick={onClick} disabled={disabled}>
+        <Button variant="ghost" size="icon" className="size-8 pointer-coarse:size-9" aria-label={label} onClick={onClick} disabled={disabled}>
           {children}
         </Button>
       </TooltipTrigger>
@@ -132,8 +132,8 @@ function PresetList({
 
   return (
     <section aria-label={title}>
-      <div className="flex items-end justify-between gap-4">
-        <div>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1 basis-52">
           <h2 className="text-base font-semibold tracking-tight">{title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{about}</p>
         </div>
@@ -156,8 +156,8 @@ function PresetList({
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead className="w-28 text-right">Width</TableHead>
-                  <TableHead className="w-28 text-right">Level</TableHead>
+                  <TableHead className="w-28 text-right max-md:hidden">Width</TableHead>
+                  <TableHead className="w-28 text-right max-md:hidden">Level</TableHead>
                   {editable && <TableHead className="w-40" />}
                 </TableRow>
               </TableHeader>
@@ -171,9 +171,14 @@ function PresetList({
                     </TableRow>
                     {those.map((p, i) => (
                       <TableRow key={p.id}>
-                        <TableCell className="font-medium">{p.label}</TableCell>
-                        <TableCell className="text-right tabular-nums">{p.width}</TableCell>
-                        <TableCell className="text-right tabular-nums">{p.center}</TableCell>
+                        <TableCell className="font-medium whitespace-normal">
+                          {p.label}
+                          <div className="text-xs font-normal text-muted-foreground tabular-nums md:hidden">
+                            W {p.width} · L {p.center}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums max-md:hidden">{p.width}</TableCell>
+                        <TableCell className="text-right tabular-nums max-md:hidden">{p.center}</TableCell>
                         {editable && (
                           <TableCell>
                             <div className="flex justify-end gap-0.5">

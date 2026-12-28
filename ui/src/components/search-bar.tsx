@@ -33,7 +33,7 @@ export function FilterBox({ value, onChange, placeholder, className }: { value: 
         <button
           type="button"
           aria-label="Clear the filter"
-          className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground after:absolute after:-inset-2 hover:bg-accent hover:text-foreground"
           onClick={() => onChange("")}
         >
           <X className="size-3.5" />
@@ -82,7 +82,7 @@ export function GlobalSearch({ page, className }: { page: "studies" | "patients"
       aria-selected={i === at}
       onMouseEnter={() => setAt(i)}
       onClick={() => pick(hit)}
-      className={cn("flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm", i === at && "bg-accent")}
+      className={cn("flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm pointer-coarse:py-2.5", i === at && "bg-accent")}
     >
       {hit.kind === "patient" ? (
         <>
@@ -101,9 +101,10 @@ export function GlobalSearch({ page, className }: { page: "studies" | "patients"
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{hit.study.description || "No description"}</span>
             <span className="block truncate text-xs text-muted-foreground">{[personName(hit.study.name), hit.study.accession && `Acc. ${hit.study.accession}`].filter(Boolean).join(" · ")}</span>
+            <span className="tabular block text-xs text-muted-foreground sm:hidden">{formatDate(hit.study.date)}</span>
           </span>
           <Modalities list={hit.study.modalities} className="shrink-0 flex-nowrap" />
-          <span className="tabular w-24 shrink-0 text-right text-xs text-muted-foreground">{formatDate(hit.study.date)}</span>
+          <span className="tabular w-24 shrink-0 text-right text-xs text-muted-foreground max-sm:hidden">{formatDate(hit.study.date)}</span>
         </>
       )}
     </button>
@@ -141,13 +142,13 @@ export function GlobalSearch({ page, className }: { page: "studies" | "patients"
         aria-expanded={hits.length > 0}
         aria-controls="search-hits"
         aria-activedescendant={hits.length ? `hit-${at}` : undefined}
-        className="h-9 bg-background pr-16 pl-9"
+        className="h-9 bg-background pr-16 pl-9 pointer-coarse:pr-10"
       />
       {value ? (
         <button
           type="button"
           aria-label="Clear the search"
-          className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground after:absolute after:-inset-2 hover:bg-accent hover:text-foreground"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setValue("")}
         >
@@ -161,7 +162,7 @@ export function GlobalSearch({ page, className }: { page: "studies" | "patients"
           id="search-hits"
           role="listbox"
           aria-label="Patients and studies"
-          className="absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-lg border bg-popover p-1 shadow-lg animate-in fade-in-0 zoom-in-95"
+          className="absolute inset-x-0 top-full z-40 mt-1 max-h-[calc(100dvh-4.5rem)] overflow-x-hidden overflow-y-auto rounded-lg max-md:fixed max-md:inset-x-2 max-md:top-14 max-md:mt-0 border bg-popover p-1 shadow-lg animate-in fade-in-0 zoom-in-95"
           onMouseDown={(e) => e.preventDefault()}
         >
           {hits.length === 0 ? (
@@ -175,7 +176,7 @@ export function GlobalSearch({ page, className }: { page: "studies" | "patients"
                   {row(hit, i)}
                 </div>
               ))}
-              <div className="mt-1 border-t px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">↓ ↑ to choose · Enter to open · Esc to close</div>
+              <div className="mt-1 border-t px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground pointer-coarse:hidden">↓ ↑ to choose · Enter to open · Esc to close</div>
             </>
           )}
         </div>

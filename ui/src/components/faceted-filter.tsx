@@ -19,7 +19,7 @@ function Remove({ label, onRemove }: { label: string; onRemove: () => void }) {
       role="button"
       tabIndex={-1}
       aria-label={label}
-      className="-mr-0.5 ml-0.5 grid size-4 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+      className="relative -mr-0.5 ml-0.5 grid size-4 place-items-center rounded-sm pointer-coarse:size-6 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
@@ -57,7 +57,7 @@ export function FacetedFilter({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn("h-8 bg-card", picked.size === 0 && "border-dashed")}>
+        <Button variant="outline" size="sm" className={cn("h-8 max-w-full bg-card", picked.size === 0 && "border-dashed")}>
           <PlusCircle />
           {title}
           {picked.size > 0 && (

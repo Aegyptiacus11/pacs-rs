@@ -44,7 +44,7 @@ const tooShort = (password: string) => new TextEncoder().encode(password).length
 
 export function RoleChoice({ roles, value, onChange }: { roles: RoleInfo[]; value: string; onChange: (role: string) => void }) {
   return (
-    <div role="radiogroup" aria-label="Role" className="grid max-h-64 gap-1.5 overflow-auto">
+    <div role="radiogroup" aria-label="Role" className="grid gap-1.5 overflow-auto md:max-h-64">
       {roles.map((role) => (
         <button
           key={role.id}

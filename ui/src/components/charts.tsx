@@ -2,19 +2,30 @@
 // ranking. Every one names its values in text beside its marks, so that no colour is read
 // alone, and says a mark's value when pointed at.
 
-import type { ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { plural } from "@/lib/api";
+import { matches, TOUCH } from "@/lib/media";
 import { ring, type Column, type Part } from "@/lib/chart-math";
 
 const count = (n: number) => n.toLocaleString();
 const percent = (share: number) => (share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`);
 
+/** What a mark stands for: on pointing at it, or on a tap, which Radix takes for the end of
+ * the pointing. */
 function Hint({ text, children }: { text: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const tapped = (e: MouseEvent) => {
+    if (!matches(TOUCH)) return;
+    e.preventDefault();
+    setOpen(true);
+  };
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent>{text}</TooltipContent>
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild onClick={tapped}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent className="pointer-coarse:block">{text}</TooltipContent>
     </Tooltip>
   );
 }

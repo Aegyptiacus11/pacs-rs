@@ -8,18 +8,27 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   Transfers for a role with `remote`, Server for an administrator, Settings), a bar along the top
   for the tools (the search, light or dark, a warning when the server doesn't answer), the page
   in between.
-- **Narrow screens**: below 768 pixels the rail lies along the bottom, the study list shows
-  two lines a study (who and what, when and how) and the patients list takes the whole width;
-  a tap shows the study or the patient over the whole page, closed with its cross. Below 1280
-  pixels the list keeps the whole width, and the chosen study or patient opens as a sheet
-  over its right side; from 1280 pixels on it sits beside the list. In the viewer the tools stay on
-  one line, scrolled sideways, and the series list slides over the images and closes once a
-  series is chosen.
+- **On a phone**: below 768 pixels the rail lies along the bottom and the study list shows two
+  lines a study (who and what, when and how), each with its checkbox; an *Order* button stands in
+  for the column headings, and a tap shows the study or the patient over the whole page, closed
+  with its cross. Wide tables (another archive's studies, the history, the connections, the roles)
+  become cards, dialogs scroll when they are taller than the screen, and notices come at the top.
+  A page scrolls whole there, its heading and filters with it, instead of its list alone.
+  Below 1280 pixels the list keeps the whole width, and the chosen study or patient opens as a
+  sheet over its right side; from 1280 pixels on it sits beside the list.
+- **The viewer on a phone**: upright, whose study it is stands at the top and the tools under the
+  images: *Series*, *Scroll*, *Window* and the measurement each with its menu, *Views* and
+  *Tools* (pan, zoom, magnifier, turn, play, key image). On its side they are one line. The series
+  list slides over the images and closes once a series is chosen or with a tap beside it. Two
+  viewports go one over the other when the screen is upright, and ⋯ on a viewport opens its menus
+  (its plane, its window, remove). A viewport too small for all its texts keeps what the image is
+  and where it stands.
 - **Touch**: one finger runs the chosen tool; two fingers pinch to zoom and drag to pan. A drag
   across the viewport takes the window through the image's whole range, whatever the size
   of the screen. With a finger
   there is no wheel, so a touch screen starts on the Scroll tool: a drag up or down goes
-  through the images. In a 3D view one finger turns it and two zoom.
+  through the images. In a 3D view one finger turns it and two zoom. *More*, *Touch gestures*
+  lists them. Buttons, menus and fields are larger under a finger, and key names are left out.
 - **Studies**: a worklist and, beside it, the chosen study. One row of filters over the table:
   a filter box (`/`), the date, the modality (every DICOM imaging modality), the label (once a
   study has one: the studies with any of those picked), and under More

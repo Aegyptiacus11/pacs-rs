@@ -3,13 +3,14 @@
 // C-GET). The archive is tested (C-ECHO) as it is chosen, and the studies already here are
 // marked.
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowDownToLine, Check, CircleAlert, Loader2, Network, Plus, Search, TriangleAlert, X } from "lucide-react";
 import { formatDate, formatTime, personName, plural, sexAge } from "@/lib/api";
 import { IMAGING_MODALITIES } from "@/lib/modalities";
 import { emptyQuery, manages, pull, useEcho, useRemotes, useRemoteSearch, type RemoteAe, type RemoteQuery } from "@/lib/remote";
+import { COMPACT, matches, NARROW, useMedia } from "@/lib/media";
 import { go, href } from "@/lib/route";
 import { may, useSession } from "@/lib/session";
 import { useKnownStudies } from "@/lib/studies";
@@ -60,7 +61,7 @@ function SearchForm({ remotes, chosen, q, setQ, onSearch, busy }: { remotes: Rem
     <form
       onSubmit={submit}
       aria-label="Search the other archive"
-      className="grid grid-cols-2 gap-3 px-4 pt-4 pb-3 sm:grid-cols-4 md:px-6 xl:grid-cols-[minmax(11rem,1.3fr)_minmax(0,1.3fr)_repeat(2,minmax(0,1fr))_9.5rem_9.5rem_minmax(8rem,1fr)_auto] xl:items-end"
+      className="grid shrink-0 grid-cols-2 gap-3 px-4 pt-4 pb-3 sm:grid-cols-4 md:px-6 xl:grid-cols-[minmax(11rem,1.3fr)_minmax(0,1.3fr)_repeat(2,minmax(0,1fr))_9.5rem_9.5rem_minmax(8rem,1fr)_auto] xl:items-end"
     >
       <Field label="Archive" className="max-sm:col-span-2">
         <Select value={chosen.id} onValueChange={(id) => go(href.remote(id))}>
@@ -106,7 +107,7 @@ function SearchForm({ remotes, chosen, q, setQ, onSearch, busy }: { remotes: Rem
           </SelectContent>
         </Select>
       </Field>
-      <Button type="submit" disabled={busy} className="self-end">
+      <Button type="submit" disabled={busy} className="self-end max-sm:col-span-2">
         {busy ? <Loader2 className="animate-spin" /> : <Search />} Search
       </Button>
     </form>
@@ -121,7 +122,7 @@ function Start({ ae, onSearch }: { ae: RemoteAe; onSearch: (q: RemoteQuery) => v
     ["Bring in", "They are copied in the background. The original stays where it is."],
   ];
   return (
-    <div className="h-full overflow-y-auto border-t px-4 py-10 md:px-6 md:py-14">
+    <div className="h-full overflow-y-auto border-t px-4 py-10 compact:h-auto compact:overflow-visible max-md:py-6 md:px-6 md:py-14">
       <div className="mx-auto max-w-3xl">
         <ol className="grid gap-4 sm:grid-cols-3">
           {steps.map(([title, text], i) => (
@@ -146,6 +147,7 @@ function Start({ ae, onSearch }: { ae: RemoteAe; onSearch: (q: RemoteQuery) => v
 }
 
 function Results({ ae, search }: { ae: RemoteAe; search: ReturnType<typeof useRemoteSearch> }) {
+  const narrow = useMedia(NARROW);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [pulling, setPulling] = useState(false);
   // an account limited to projects brings studies into one of its own only; an administrator
@@ -216,29 +218,70 @@ function Results({ ae, search }: { ae: RemoteAe; search: ReturnType<typeof useRe
       </div>
     );
 
+  const tickAll = (
+    <Checkbox
+      aria-label="Tick every study shown"
+      checked={all ? true : ticked.size ? "indeterminate" : false}
+      onCheckedChange={() => setTicked(all ? new Set() : new Set(studies.map((s) => s.uid)))}
+    />
+  );
+  const tick = (s: (typeof studies)[number]) => (
+    <Checkbox aria-label={`Tick ${s.description || "the study"} of ${personName(s.name)}`} checked={ticked.has(s.uid)} onCheckedChange={() => toggle(s.uid)} />
+  );
+  const alreadyHere = (
+    <Badge variant="secondary" className="gap-1 font-normal">
+      <Check className="size-3" /> Already here
+    </Badge>
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col compact:h-auto">
       {search.data.warnings.map((warning) => (
         <p key={warning} role="status" className="mx-4 mb-3 flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 md:mx-6 dark:text-amber-300">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" /> {warning}
         </p>
       ))}
-      <div className="min-h-0 flex-1 overflow-auto border-t">
+      <div className="min-h-0 flex-1 overflow-auto border-t compact:overflow-visible">
         {studies.length === 0 ? (
           <div className="px-6 py-16 text-center">
             <div className="font-medium">No study of {ae.id} matches</div>
             <p className="mt-1 text-sm text-muted-foreground">A name or an ID is matched from its start: try fewer letters, or a wider span of dates.</p>
           </div>
+        ) : narrow ? (
+          <ul aria-label={`Studies of ${ae.id}`}>
+            <li className="border-b bg-muted/40">
+              <label className="flex items-center gap-3 px-4 py-2 text-sm text-muted-foreground">
+                {tickAll}
+                Every study shown
+              </label>
+            </li>
+            {studies.map((s) => (
+              <li key={s.uid} className={cn("border-b", ticked.has(s.uid) && "bg-muted")}>
+                <label className="flex items-start gap-3 px-4 py-2.5">
+                  <span className="pt-0.5">{tick(s)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{personName(s.name)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{[s.patientId, sexAge(s.sex, s.birth, s.date)].filter(Boolean).join(" · ")}</span>
+                    <span className={cn("mt-1 block text-sm", !s.description && "text-muted-foreground")}>{s.description || "No description"}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {[s.series != null && plural(s.series, "series", "series"), s.instances != null && plural(s.instances, "image"), s.accession && `Acc. ${s.accession}`].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    <span className="tabular text-xs">{formatDate(s.date)}</span>
+                    <Modalities list={s.modalities} />
+                    {here.data?.has(s.uid) && alreadyHere}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
         ) : (
           <Table aria-label={`Studies of ${ae.id}`}>
             <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)]">
               <TableRow className="border-0 hover:bg-transparent">
                 <TableHead className="w-11 pl-6">
-                  <Checkbox
-                    aria-label="Tick every study shown"
-                    checked={all ? true : ticked.size ? "indeterminate" : false}
-                    onCheckedChange={() => setTicked(all ? new Set() : new Set(studies.map((s) => s.uid)))}
-                  />
+                  {tickAll}
                 </TableHead>
                 <TableHead className="text-xs">Date</TableHead>
                 <TableHead className="text-xs">Patient</TableHead>
@@ -253,7 +296,7 @@ function Results({ ae, search }: { ae: RemoteAe; search: ReturnType<typeof useRe
               {studies.map((s) => (
                 <TableRow key={s.uid} data-state={ticked.has(s.uid) ? "selected" : undefined} className="h-12 cursor-pointer" onClick={() => toggle(s.uid)}>
                   <TableCell className="pl-6" onClick={(e) => e.stopPropagation()}>
-                    <Checkbox aria-label={`Tick ${s.description || "the study"} of ${personName(s.name)}`} checked={ticked.has(s.uid)} onCheckedChange={() => toggle(s.uid)} />
+                    {tick(s)}
                   </TableCell>
                   <TableCell className="tabular">
                     <div>{formatDate(s.date)}</div>
@@ -274,9 +317,7 @@ function Results({ ae, search }: { ae: RemoteAe; search: ReturnType<typeof useRe
                   <TableCell className="tabular text-right text-muted-foreground">{s.instances ?? "—"}</TableCell>
                   <TableCell className="pr-6 pl-8">
                     {here.data?.has(s.uid) ? (
-                      <Badge variant="secondary" className="gap-1 font-normal">
-                        <Check className="size-3" /> Already here
-                      </Badge>
+                      alreadyHere
                     ) : (
                       <span className="text-muted-foreground">{here.isError ? "Not known" : here.data ? "No" : "…"}</span>
                     )}
@@ -288,7 +329,7 @@ function Results({ ae, search }: { ae: RemoteAe; search: ReturnType<typeof useRe
         )}
       </div>
       {studies.length > 0 && (
-        <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-t bg-background px-4 py-2 text-sm text-muted-foreground md:px-6">
+        <div className="sticky bottom-0 z-10 flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-t bg-background px-4 py-2 text-sm text-muted-foreground md:px-6">
           <span className="mr-auto">
             <span className="tabular font-medium text-foreground">{studies.length}</span> {studies.length === 1 ? "study" : "studies"} found{already ? `, ${already} already here` : ""}
             {ticked.size ? ` · ${ticked.size} ticked` : ""}
@@ -311,7 +352,7 @@ function Results({ ae, search }: { ae: RemoteAe; search: ReturnType<typeof useRe
               </Select>
             </label>
           )}
-          <Button size="sm" disabled={!ticked.size || pulling || (!!limitedTo && !project)} onClick={start}>
+          <Button size="sm" className="max-sm:grow" disabled={!ticked.size || pulling || (!!limitedTo && !project)} onClick={start}>
             {pulling ? <Loader2 className="animate-spin" /> : <ArrowDownToLine />} Bring in {ticked.size ? plural(ticked.size, "study", "studies") : ""}
           </Button>
         </div>
@@ -327,6 +368,11 @@ function Find({ remotes, chosen }: { remotes: RemoteAe[]; chosen: RemoteAe }) {
   const [asked, setAsked] = useState<RemoteQuery | null>(null);
   const search = useRemoteSearch(chosen.id, asked);
   const echo = useEcho(chosen.id);
+  // on a phone the form fills the screen: what was found is brought up to it
+  const results = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (search.data && matches(COMPACT)) results.current?.scrollIntoView({ block: "start" });
+  }, [search.data]);
   const ask = (query: RemoteQuery) => {
     setQ(query);
     if (JSON.stringify(query) === JSON.stringify(asked)) void search.refetch();
@@ -335,7 +381,7 @@ function Find({ remotes, chosen }: { remotes: RemoteAe[]; chosen: RemoteAe }) {
   return (
     <>
       <SearchForm remotes={remotes} chosen={chosen} q={q} setQ={setQ} onSearch={ask} busy={search.isFetching} />
-      <div className="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-3 text-xs text-muted-foreground md:px-6">
+      <div className="flex min-h-7 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-3 text-xs text-muted-foreground md:px-6">
         <EchoState echo={echo} />
         <span className="font-mono">
           {chosen.aet} · {chosen.host}:{chosen.port}
@@ -354,7 +400,7 @@ function Find({ remotes, chosen }: { remotes: RemoteAe[]; chosen: RemoteAe }) {
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1">{asked ? <Results key={JSON.stringify(asked)} ae={chosen} search={search} /> : <Start ae={chosen} onSearch={ask} />}</div>
+      <div ref={results} className="min-h-0 flex-1 compact:flex-none">{asked ? <Results key={JSON.stringify(asked)} ae={chosen} search={search} /> : <Start ae={chosen} onSearch={ask} />}</div>
     </>
   );
 }
@@ -394,7 +440,7 @@ export function RemotePage({ open }: { open: string | null }) {
           )}
         </div>
       ) : (
-        <div className="flex h-full flex-col">
+        <div className="flex h-full flex-col max-md:overflow-y-auto short:h-auto short:overflow-visible">
           {open && !found && (
             <p role="status" className="mx-4 mt-4 flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 md:mx-6 dark:text-amber-300">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" /> No archive is called {open}: {chosen.id} is shown.
