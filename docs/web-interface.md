@@ -13,7 +13,7 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   for the column headings, and a tap shows the study or the patient over the whole page, closed
   with its cross. Wide tables (another archive's studies, the history, the connections, the roles)
   become cards, dialogs scroll when they are taller than the screen, and notices come at the top.
-  On its side, where the height is what lacks, a page scrolls whole instead of its list alone.
+  A page scrolls whole there, its heading and filters with it, instead of its list alone.
   Below 1280 pixels the list keeps the whole width, and the chosen study or patient opens as a
   sheet over its right side; from 1280 pixels on it sits beside the list.
 - **The viewer on a phone**: upright, whose study it is stands at the top and the tools under the

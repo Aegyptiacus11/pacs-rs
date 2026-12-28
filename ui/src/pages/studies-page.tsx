@@ -128,7 +128,7 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
   const [edge, setEdge] = useState<"first" | "last" | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
-  // the list scrolls, or the whole page on a phone on its side
+  // the list scrolls, or the whole page on a phone
   const toTop = () => [list, section].forEach((r) => r.current?.scrollTo({ top: 0 }));
   useEffect(() => setCurrent(open), [open]);
   // Esc lets the chosen one go, unless it is closing something else or being typed into
@@ -346,7 +346,7 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
 
   return (
     <div className="flex h-full">
-      <section ref={section} className="flex min-w-0 flex-1 flex-col short:overflow-y-auto">
+      <section ref={section} className="flex min-w-0 flex-1 flex-col compact:overflow-y-auto">
         <div className="flex items-center gap-4 px-4 pt-4 pb-3 md:px-6 md:pt-5">
           <div className="mr-auto min-w-0">
             <h1 className="truncate text-lg font-semibold tracking-tight">{owner ? personName(owner.name) : "Studies"}</h1>
@@ -429,7 +429,7 @@ export function StudiesPage({ patient, open }: { patient: string | null; open: s
           )}
         </div>
 
-        <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Studies" className="min-h-0 flex-1 overflow-auto border-t outline-none short:flex-none short:overflow-visible">
+        <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Studies" className="min-h-0 flex-1 overflow-auto border-t outline-none compact:flex-none compact:overflow-visible">
           {/* on a narrow screen, two lines a study: who and what, when and how; a tap shows it whole */}
           <ul className={cn("md:hidden", selected.length > 0 && "pb-32")}>
             {page.isPending &&

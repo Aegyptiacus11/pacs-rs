@@ -62,7 +62,7 @@ export function PatientsPage({ open }: { open: string | null }) {
   const [current, setCurrent] = useState<string | null>(open);
   const list = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
-  // the list scrolls, or the whole page on a phone on its side
+  // the list scrolls, or the whole page on a phone
   const toTop = () => [list, section].forEach((r) => r.current?.scrollTo({ top: 0 }));
   useEffect(() => setCurrent(open), [open]);
   // Esc lets the chosen one go, unless it is closing something else or being typed into
@@ -108,7 +108,7 @@ export function PatientsPage({ open }: { open: string | null }) {
   return (
     <div className="flex h-full">
       {/* as on the studies page: the list is the page, and the chosen patient sits beside it */}
-      <section ref={section} className="flex min-w-0 flex-1 flex-col short:overflow-y-auto">
+      <section ref={section} className="flex min-w-0 flex-1 flex-col compact:overflow-y-auto">
         <div className="px-4 pt-4 pb-3 md:px-6 md:pt-5">
           <h1 className="text-lg font-semibold tracking-tight">Patients</h1>
           <p className="text-sm text-muted-foreground">{page.isPending ? "Loading…" : `${plural(total, "patient")}${q ? " match" : ""}`}</p>
@@ -117,7 +117,7 @@ export function PatientsPage({ open }: { open: string | null }) {
             <SortMenu orders={ORDERS} sort={sort} onSort={(o) => setSort(o as PatientSort)} />
           </div>
         </div>
-        <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Patients" className="min-h-0 flex-1 overflow-y-auto border-t outline-none short:flex-none short:overflow-visible">
+        <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Patients" className="min-h-0 flex-1 overflow-y-auto border-t outline-none compact:flex-none compact:overflow-visible">
           {/* what the columns are, where there is room for columns */}
           <div className="sticky top-0 z-10 hidden h-9 items-center gap-3 border-b bg-background px-6 text-xs font-medium text-muted-foreground md:flex">
             <span className="flex-1 pl-12">
