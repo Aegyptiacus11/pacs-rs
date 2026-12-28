@@ -29,10 +29,14 @@
 //! here, by Study Instance UID: a search of another archive marks them.
 //!
 //! `/ui/api/patients` lists the patients the same way: `q` (words in the name or Patient ID),
-//! `sort` (`name`, `last`: the latest study, the default, or `studies`), `order`, `offset`,
-//! `limit`; it answers `{"Total", "Patients": [...]}`, each with its ID, main tags, study and
+//! `from`, `to`, `modality` and `label` (those with one study that has them all), `sex`,
+//! `age` (today's), `sort` (`name`, `last`: the latest study, the default, or `studies`),
+//! `order`, `offset`, `limit`; `/ui/api/patients/facets` takes the same filters and counts
+//! patients as `/ui/api/studies/facets` counts studies. The list answers `{"Total", "Patients": [...]}`, each with its ID, main tags, study and
 //! image counts, modalities and first and last study dates.
 //! Part of the web interface: off with it (`PACS_UI=false`).
+
+use std::time::SystemTime;
 
 use crate::scope::Seen;
 use axum::Router;
@@ -40,7 +44,9 @@ use axum::extract::Query;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use pacs_index::{Index, PatientQuery, PatientSort, WorklistQuery, WorklistSort, WorklistStudy};
+use pacs_index::{
+    Index, PatientQuery, PatientSort, WorklistFacets, WorklistQuery, WorklistSort, WorklistStudy,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -228,19 +234,23 @@ async fn facets(Seen(index): Seen, Query(params): Query<Params>) -> Response {
         Err(message) => return error(StatusCode::BAD_REQUEST, message),
     };
     match index.worklist_facets(&q).await {
-        Ok(f) => (
-            [(header::CACHE_CONTROL, "no-store")],
-            axum::Json(json!({
-                "Modalities": counts(f.modalities),
-                "Sexes": counts(f.sexes),
-                "Dates": counts(f.dates),
-                "Ages": counts(f.ages),
-                "Labels": counts(f.labels),
-            })),
-        )
-            .into_response(),
+        Ok(f) => choices(f),
         Err(e) => failed("its filters", e),
     }
+}
+
+fn choices(f: WorklistFacets) -> Response {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        axum::Json(json!({
+            "Modalities": counts(f.modalities),
+            "Sexes": counts(f.sexes),
+            "Dates": counts(f.dates),
+            "Ages": counts(f.ages),
+            "Labels": counts(f.labels),
+        })),
+    )
+        .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -302,6 +312,12 @@ async fn statistics(Seen(index): Seen, Query(params): Query<Params>) -> Response
 #[serde(default)]
 struct PatientParams {
     q: String,
+    from: Option<String>,
+    to: Option<String>,
+    modality: String,
+    sex: String,
+    age: String,
+    label: String,
     sort: Option<String>,
     order: Option<String>,
     offset: Option<i64>,
@@ -326,6 +342,13 @@ fn patient_query(p: PatientParams) -> Result<PatientQuery, &'static str> {
     }
     Ok(PatientQuery {
         words: p.q.split_whitespace().map(str::to_owned).collect(),
+        from: date(p.from)?,
+        to: date(p.to)?,
+        modalities: list(&p.modality),
+        labels: list(&p.label),
+        sexes: list(&p.sex),
+        ages: ages(&p.age)?,
+        today: pacs_core::document::utc(SystemTime::now()).0,
         sort,
         descending,
         offset: p.offset.unwrap_or(0),
@@ -364,9 +387,21 @@ async fn patients(Seen(index): Seen, Query(params): Query<PatientParams>) -> Res
     }
 }
 
+async fn patient_facets(Seen(index): Seen, Query(params): Query<PatientParams>) -> Response {
+    let q = match patient_query(params) {
+        Ok(q) => q,
+        Err(message) => return error(StatusCode::BAD_REQUEST, message),
+    };
+    match index.patient_facets(&q).await {
+        Ok(f) => choices(f),
+        Err(e) => failed("the patients' filters", e),
+    }
+}
+
 pub fn router(index: Index) -> Router {
     Router::new()
         .route("/ui/api/patients", get(patients))
+        .route("/ui/api/patients/facets", get(patient_facets))
         .route("/ui/api/studies", get(studies))
         .route("/ui/api/studies/facets", get(facets))
         .route("/ui/api/studies/known", get(known))

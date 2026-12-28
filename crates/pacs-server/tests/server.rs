@@ -510,6 +510,30 @@ async fn the_study_list_comes_a_page_at_a_time() {
     );
     let (status, _, _) = call(&app, get("/ui/api/patients?sort=age")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    // filtered as the studies are, and what each filter can choose
+    for (uri, total) in [
+        ("modality=CT", 3),
+        ("modality=MR", 0),
+        ("modality=CT&from=20260101&to=20261231", 3),
+        ("to=20251231", 0),
+        ("label=teaching", 1),
+        ("age=0-17", 0),
+        ("age=18-", 3),
+        ("sex=F,M,O", 3),
+    ] {
+        let (_, _, body) = call(&app, get(&format!("/ui/api/patients?{uri}"))).await;
+        assert_eq!(json(body)["Total"], total, "{uri}");
+    }
+    let (_, _, body) = call(&app, get("/ui/api/patients/facets?modality=MR")).await;
+    let facets = json(body);
+    assert_eq!(facets["Modalities"], json!({"CT": 3}));
+    assert_eq!(facets["Labels"], json!({}));
+    for bad in ["from=x", "age=old", "limit=0"] {
+        for path in ["patients", "patients/facets"] {
+            let (status, _, _) = call(&app, get(&format!("/ui/api/{path}?{bad}"))).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}?{bad}");
+        }
+    }
 
     let settings = settings_in(dir.path(), &["--ui", "false"]);
     let without = app_again(&settings).await;
