@@ -164,7 +164,9 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   the series along the top, and a preset menu. MPR shows the series as a volume, axial,
   sagittal and coronal with crosshairs, and a full-thickness coronal MIP; each view takes a
   thin slice or a MIP slab of 5, 10 or 20 mm. Frames come over WADO-RS as stored and are
-  decoded in the browser (JPEG-LS, JPEG, JPEG 2000, HTJ2K, JPEG XL). MPR, other planes and 3D need WebGL; the rest
+  decoded in the browser (JPEG-LS, JPEG, JPEG 2000, HTJ2K, JPEG XL): at most 24 at once, the
+  one on screen first and the others outward from it, and one a busy server refuses (429, 503)
+  is asked for again. MPR, other planes and 3D need WebGL; the rest
   also renders without it ("Software rendering" under Views, turned on by itself when a
   browser's WebGL draws blank). Keys follow the names: W window, P pan, Z zoom, M magnifier,
   L length, A angle, C Cobb, B bidirectional, E ellipse, ⇧E rectangle, D pixel value (density),
