@@ -101,6 +101,7 @@ pub(crate) fn subject(method: &Method, path: &str, mount: &str) -> Option<Subjec
     match segments.as_slice() {
         // the web interface's own lists and searches
         ["ui", "api", "patients"]
+        | ["ui", "api", "patients", "facets"]
         | ["ui", "api", "studies"]
         | ["ui", "api", "studies", "facets"]
         | ["ui", "api", "studies", "known"]
@@ -332,6 +333,7 @@ mod tests {
             // the web interface's API
             (Method::GET, "/ui/api/studies", Some(Search)),
             (Method::GET, "/ui/api/patients", Some(Search)),
+            (Method::GET, "/ui/api/patients/facets", Some(Search)),
             (Method::GET, "/ui/api/studies/facets", Some(Search)),
             (Method::GET, "/ui/api/studies/known", Some(Search)),
             (Method::GET, "/ui/api/statistics", Some(Search)),

@@ -53,6 +53,7 @@ const answers = {
   "studies-follow-up.json": "ui/api/studies?label=follow-up&sort=date&order=desc&limit=50",
   "labels.json": "tools/labels",
   "patients.json": "ui/api/patients?sort=last&order=desc&limit=50",
+  "patients-facets.json": "ui/api/patients/facets",
   "server.json": "ui/api/server",
 };
 

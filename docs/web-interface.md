@@ -108,7 +108,10 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   its own box (`/`) that filters that list as words are typed and never leaves the page.
 - **Patients**: laid out as the studies are. A list (latest study first, by name or by number
   of studies, a page at a time from `/ui/api/patients`, each with its modalities and images)
-  and, in the pane beside it, the chosen patient's record: who they are, their totals
+  filtered in the server by words of the name or Patient ID, sex, age (today's), and by their
+  studies: modality, date and label, the patients with one study that has all of these; each
+  choice says how many patients it would leave. A patient found still shows all of their studies.
+  And, in the pane beside it, the chosen patient's record: who they are, their totals
   (studies, series, images, first study, modalities), and a timeline of their studies, newest
   first, each with its series as thumbnails. Tick two studies to compare them: the viewer shows
   each one's largest series side by side, scrolling together. Download everything of the
@@ -265,8 +268,10 @@ counts, each counted with the others on and itself off.
 `Modalities` (`Studies`, `Instances` and `Bytes` of each) and `Received` (`Instances` and `Bytes`
 by month, `YYYY-MM` in UTC). `/ui/api/studies/known?uid=` (Study Instance UIDs, comma-separated,
 at most 100) answers those of them that are here.
-`/ui/api/patients` lists patients the same way (`q`, `sort`: `name`, `last` or `studies`,
-`order`, `offset`, `limit`), each with its study and image counts, modalities and first and last
+`/ui/api/patients` lists patients the same way (`q`; `from`, `to`, `modality` and `label`: those
+with one study that has them all; `sex`; `age`, today's; `sort`: `name`, `last` or `studies`;
+`order`, `offset`, `limit`), and `/ui/api/patients/facets` gives the choices of each filter with
+how many patients they would leave. The list gives each patient with its study and image counts, modalities and first and last
 study dates.
 
 The jobs are at `/ui/api/jobs` (`offset`, `limit`: 50 unless said, at most 1000), newest first:

@@ -87,3 +87,46 @@ test("the patients are sorted by their columns", async ({ page, pacs }) => {
   await page.getByRole("button", { name: "Sort by Studies" }).click();
   await expect.poll(() => pacs.asked).toContain("GET /ui/api/patients?sort=studies&order=desc&limit=50");
 });
+
+test("the patients are filtered by the server, by who they are and by their studies", async ({ page, pacs }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  pacs.on("GET", "/ui/api/patients/facets", () => ({
+    json: { Modalities: { CT: 2, MR: 1 }, Sexes: { F: 1, O: 2 }, Dates: { "20040826": 1 }, Ages: { "15": 1, "41": 1, "63": 2 }, Labels: { teaching: 2 } },
+  }));
+  await page.goto("#/patients");
+  const pick = async (filter: string, option: RegExp) => {
+    await page.getByRole("button", { name: filter, exact: true }).click();
+    await page.getByRole("option", { name: option }).click();
+    await page.keyboard.press("Escape");
+  };
+  const asked = (query: string) => expect.poll(() => pacs.asked).toContain(`GET /ui/api/patients?${query}&sort=last&order=desc&limit=50`);
+
+  // a band of ages holds every age in it
+  await page.getByRole("button", { name: "Age", exact: true }).click();
+  await expect(page.getByRole("option", { name: /40–64/ })).toContainText("3");
+  await page.getByRole("option", { name: /40–64/ }).click();
+  await page.keyboard.press("Escape");
+  await asked("age=40-64");
+  await pick("Sex", /Female/);
+  await asked("sex=F&age=40-64");
+  await pick("Modality", /^MR/);
+  await asked("modality=MR&sex=F&age=40-64");
+  await pick("Label", /teaching/);
+  await asked("modality=MR&sex=F&age=40-64&label=teaching");
+  await page.getByRole("button", { name: "Study date" }).click();
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await asked(`from=${today}&to=${today}&modality=MR&sex=F&age=40-64&label=teaching`);
+  // the choices are asked with the same filters
+  await expect.poll(() => pacs.asked).toContain(`GET /ui/api/patients/facets?from=${today}&to=${today}&modality=MR&sex=F&age=40-64&label=teaching`);
+  await expect(page.getByText("3 patients match")).toBeVisible();
+
+  // none left: said, with the way back
+  pacs.on("GET", "/ui/api/patients", (_, url) => ({ json: url.searchParams.get("sex") ? { Total: 0, Patients: [] } : fixture("patients.json") }));
+  await page.getByPlaceholder("Name or patient ID…").fill("zz");
+  await expect(page.getByText("No patient matches")).toBeVisible();
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByRole("paragraph").filter({ hasText: /^3 patients$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reset" })).toHaveCount(0);
+  await expect(page.getByPlaceholder("Name or patient ID…")).toHaveValue("");
+});

@@ -423,14 +423,18 @@ async fn sees_only_liver(s: &Server, token: &str, who: &str) {
     let patients = get(app, "/ui/api/patients", token).await.body;
     assert_eq!(patients["Total"], 1, "{who}: {patients}");
     assert_eq!(patients["Patients"][0]["Studies"], 1, "{who}: {patients}");
-    let facets = get(app, "/ui/api/studies/facets", token).await.body;
-    let studies: i64 = facets["Dates"]
-        .as_object()
-        .unwrap()
-        .values()
-        .map(|n| n.as_i64().unwrap())
-        .sum();
-    assert_eq!(studies, 1, "{who}: {facets}");
+    for list in ["studies", "patients"] {
+        let facets = get(app, &format!("/ui/api/{list}/facets"), token)
+            .await
+            .body;
+        let counted: i64 = facets["Dates"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|n| n.as_i64().unwrap())
+            .sum();
+        assert_eq!(counted, 1, "{who}, {list}: {facets}");
+    }
     let statistics = get(app, "/ui/api/statistics", token).await.body;
     assert_eq!(statistics["Studies"], 1, "{who}: {statistics}");
     assert_eq!(statistics["Instances"], 2, "{who}: {statistics}");

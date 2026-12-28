@@ -88,7 +88,7 @@ function fromList(s: any): Study {
   };
 }
 
-function search(query: Partial<StudyQuery>, extra: Record<string, string> = {}, path = "api/studies") {
+function search(query: Partial<Omit<StudyQuery, "sort">> & { sort?: string }, extra: Record<string, string> = {}, path = "api/studies") {
   const url = new URL(path, location.href);
   url.hash = "";
   const set = (k: string, v: string | null | undefined) => v && url.searchParams.set(k, v);
@@ -156,15 +156,15 @@ export function useStudySummary(filters: StudyFilters) {
   });
 }
 
-/** The filters' choices, with how many studies each would leave: every filter is counted with
- * the others on and itself off. */
-export function useStudyFacets(filters: StudyFilters) {
+/** The filters' choices, with how many studies (or `of` patients) each would leave: every filter
+ * is counted with the others on and itself off. */
+export function useFacets(filters: StudyFilters | PatientFilters, of: "studies" | "patients" = "studies") {
   return useQuery({
-    queryKey: ["studies", "facets", filters],
+    queryKey: ["studies", "facets", of, filters],
     // studies arrive while the list is open
     refetchInterval: 20_000,
     queryFn: async (): Promise<StudyFacets> => {
-      const f = await get(search(filters, {}, "api/studies/facets"));
+      const f = await get(search(filters, {}, `api/${of}/facets`));
       return { modalities: f.Modalities, sexes: f.Sexes, dates: f.Dates, ages: f.Ages ?? {}, labels: f.Labels ?? {} };
     },
     placeholderData: keepPreviousData,
@@ -281,7 +281,9 @@ export type Patient = {
   first: string;
   last: string;
 };
-export type PatientQuery = { q: string; sort: "name" | "last" | "studies"; desc: boolean; offset: number; limit: number };
+/** Patients with one study that has the dates, the modality and the label; `ages` are today's. */
+export type PatientFilters = Omit<StudyFilters, "patient">;
+export type PatientQuery = PatientFilters & { sort: "name" | "last" | "studies"; desc: boolean; offset: number; limit: number };
 
 function patientFrom(p: any): Patient {
   const t = p.MainDicomTags ?? {};
@@ -300,14 +302,7 @@ function patientFrom(p: any): Patient {
 }
 
 async function patients(query: Partial<PatientQuery>) {
-  const url = new URL("api/patients", location.href);
-  url.hash = "";
-  if (query.q?.trim()) url.searchParams.set("q", query.q.trim());
-  if (query.sort) url.searchParams.set("sort", query.sort);
-  if (query.desc !== undefined) url.searchParams.set("order", query.desc ? "desc" : "asc");
-  if (query.offset) url.searchParams.set("offset", String(query.offset));
-  if (query.limit) url.searchParams.set("limit", String(query.limit));
-  const body = await get(url);
+  const body = await get(search(query, {}, "api/patients"));
   return { total: Number(body.Total), patients: (body.Patients as any[]).map(patientFrom) };
 }
 

@@ -15,7 +15,10 @@ import { may } from "@/lib/session";
 import { DownloadLink } from "@/components/download-link";
 import { Modalities } from "@/components/modalities";
 import { PAGE_SIZE, Pager } from "@/components/pager";
+import { spanDates } from "@/components/date-filter";
+import { FacetedFilter } from "@/components/faceted-filter";
 import { FilterBox } from "@/components/search-bar";
+import { DateFilter, useFilterChoices, type Span } from "@/components/study-filters";
 import { SortMenu, type Order } from "@/components/sort-menu";
 import { SeriesThumb } from "@/components/series-thumb";
 import { formatDate, formatTime, initials, isoDate, personName, plural, sexAge } from "@/lib/api";
@@ -57,6 +60,12 @@ export function PatientsPage({ open }: { open: string | null }) {
   const refresh = useRefreshStudies();
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
+  // the filters: their studies' dates, modalities and labels, then who they are
+  const [span, setSpan] = useState<Span>({ from: "", to: "" });
+  const [modalities, setModalities] = useState<string[]>([]);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [sexes, setSexes] = useState<string[]>([]);
+  const [ages, setAges] = useState<string[]>([]);
   const [sort, setSort] = useState<PatientSort>({ key: "last", desc: true });
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: PAGE_SIZE });
   const [current, setCurrent] = useState<string | null>(open);
@@ -84,9 +93,12 @@ export function PatientsPage({ open }: { open: string | null }) {
     const t = setTimeout(() => setQ(typed), 250);
     return () => clearTimeout(t);
   }, [typed]);
-  useEffect(() => setPagination((p) => (p.pageIndex ? { ...p, pageIndex: 0 } : p)), [q, sort]);
+  const filters = { q, ...spanDates(span), modalities, labels, sexes, ages };
+  const filtered = !!(q || span.from || span.to || modalities.length || labels.length || sexes.length || ages.length);
+  const facets = useFilterChoices(filters, "patients");
+  useEffect(() => setPagination((p) => (p.pageIndex ? { ...p, pageIndex: 0 } : p)), [JSON.stringify(filters), sort]);
   const { pageIndex, pageSize } = pagination;
-  const page = usePatientPage({ q, sort: sort.key, desc: sort.desc, offset: pageIndex * pageSize, limit: pageSize });
+  const page = usePatientPage({ ...filters, sort: sort.key, desc: sort.desc, offset: pageIndex * pageSize, limit: pageSize });
   const rows = page.data?.patients ?? [];
   const total = page.data?.total ?? 0;
   const known = useRef(new Map<string, Patient>()).current;
@@ -111,10 +123,34 @@ export function PatientsPage({ open }: { open: string | null }) {
       <section ref={section} className="flex min-w-0 flex-1 flex-col compact:overflow-y-auto">
         <div className="px-4 pt-4 pb-3 md:px-6 md:pt-5">
           <h1 className="text-lg font-semibold tracking-tight">Patients</h1>
-          <p className="text-sm text-muted-foreground">{page.isPending ? "Loading…" : `${plural(total, "patient")}${q ? " match" : ""}`}</p>
-          <FilterBox value={typed} onChange={setTyped} placeholder="Filter: name or patient ID…" className="mt-3 w-full sm:w-72" />
-          <div className="mt-2 md:hidden">
+          <p className="text-sm text-muted-foreground">{page.isPending ? "Loading…" : `${plural(total, "patient")}${filtered ? " match" : ""}`}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <FilterBox value={typed} onChange={setTyped} placeholder="Name or patient ID…" className="w-full min-w-0 sm:w-72" />
+            <FacetedFilter title="Sex" options={facets.sexes} selected={sexes} onChange={setSexes} searchable={false} />
+            <FacetedFilter title="Age" options={facets.ages} selected={ages} onChange={setAges} searchable={false} />
+            <FacetedFilter title="Modality" options={facets.modalities} selected={modalities} onChange={setModalities} />
+            <DateFilter title="Study date" span={span} dates={facets.dates} onApply={setSpan} />
+            {/* only once some study has a label */}
+            {(facets.labels.length > 0 || labels.length > 0) && <FacetedFilter title="Label" options={facets.labels} selected={labels} onChange={setLabels} />}
             <SortMenu orders={ORDERS} sort={sort} onSort={(o) => setSort(o as PatientSort)} />
+            {filtered && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-muted-foreground"
+                onClick={() => {
+                  setTyped("");
+                  setQ("");
+                  setSpan({ from: "", to: "" });
+                  setModalities([]);
+                  setLabels([]);
+                  setSexes([]);
+                  setAges([]);
+                }}
+              >
+                Reset <X />
+              </Button>
+            )}
           </div>
         </div>
         <div ref={list} tabIndex={0} onKeyDown={onListKey} aria-label="Patients" className="min-h-0 flex-1 overflow-y-auto border-t outline-none compact:flex-none compact:overflow-visible">
@@ -178,7 +214,8 @@ export function PatientsPage({ open }: { open: string | null }) {
               <div className="mb-4 grid size-11 place-items-center rounded-full border bg-card">
                 <Users className="size-5 text-muted-foreground" strokeWidth={1.75} />
               </div>
-              <div className="font-medium">{q ? "No patient matches" : "No patients yet"}</div>
+              <div className="font-medium">{filtered ? "No patient matches" : "No patients yet"}</div>
+              {filtered && <p className="mt-1 text-sm text-muted-foreground">Try another search, or reset the filters.</p>}
             </div>
           )}
         </div>
