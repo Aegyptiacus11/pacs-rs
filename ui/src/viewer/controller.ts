@@ -59,6 +59,7 @@ import { api, formatDate, formatTime, HttpError, personName, sexAge, WEB } from 
 import { first, num, tag } from "@/lib/pixels";
 import { authFetch, authHeaders, videosReady } from "@/lib/session";
 import { playback } from "@/viewer/cine";
+import { ImageQueue, outward, statusOf } from "@/viewer/image-queue";
 import { IMAGE_WINDOW, presetMenu, samePreset, spreadOf, type Preset, type PresetLists } from "@/lib/window-presets";
 import { videoControl, type VideoControl } from "@/viewer/video-cell";
 import { fetchAnnotations, saveAnnotations } from "@/viewer/annotations";
@@ -224,6 +225,12 @@ CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingCo
   }
 } as any;
 
+const NOT_LOADED = "This image could not be loaded";
+const NOT_DECODED = "This image could not be decoded";
+
+/** Every image the viewer asks the server for goes through it. */
+const imageQueue = new ImageQueue();
+
 let ready: Promise<void> | null = null;
 export function initCornerstone() {
   ready ??= (async () => {
@@ -240,6 +247,8 @@ export function initCornerstone() {
       // every frame request carries the session's token, when the server asks for a login
       beforeSend: async () => authHeaders(),
     });
+    // the loader's own, registered by its init, behind the queue
+    imageLoader.registerImageLoader("wadors", imageQueue.through(wadors.loadImage as any) as any);
     volumeLoader.registerUnknownVolumeLoader(cornerstoneStreamingImageVolumeLoader as any);
     volumeLoader.registerVolumeLoader("cornerstoneStreamingImageVolume", cornerstoneStreamingImageVolumeLoader as any);
     toolsInit();
@@ -340,7 +349,8 @@ type Cell = {
   invert: boolean;
   rotation: number;
   fitZoom: number | null;
-  failed: Set<string>;
+  /** the images that failed, each with what the viewport says of it */
+  failed: Map<string, string>;
   playing: boolean;
   /** the bar of a video viewport, once its video is loaded */
   video?: VideoControl;
@@ -619,7 +629,8 @@ export class Viewer {
     const id = e.detail?.imageId;
     for (const cell of this.cells)
       if (cell.data?.slots.some((s) => s.imageId === id)) {
-        cell.failed.add(id);
+        // a request that failed has a status; an image that came and could not be read has none
+        cell.failed.set(id, statusOf(e.detail.error) === undefined ? NOT_DECODED : NOT_LOADED);
         this.overlays(cell);
       }
   };
@@ -973,7 +984,7 @@ export class Viewer {
     const cell: Cell = {
       i, id, kind, orientation, group, element, wrap, ov, note, bar, dot: dotEl, scale, masks, contours, presetSelect, slabSelect, planeSelect,
       viewport: this.engine.getViewport(id),
-      seriesId: null, data: null, index: 0, count: 0, presets: [IMAGE_WINDOW], preset: 0, presetRange: null, slab: 0, invert: false, rotation: 0, fitZoom: null, failed: new Set(), playing: false,
+      seriesId: null, data: null, index: 0, count: 0, presets: [IMAGE_WINDOW], preset: 0, presetRange: null, slab: 0, invert: false, rotation: 0, fitZoom: null, failed: new Map(), playing: false,
     };
     presetSelect.addEventListener("change", () => this.setPreset(Number(presetSelect.value), cell));
     slabSelect.addEventListener("change", () => this.setSlab(Number(slabSelect.value), cell));
@@ -1002,8 +1013,12 @@ export class Viewer {
       if (this.mode === "mpr") this.exitMpr().then(() => this.showSeries(id));
       else this.show(cell, id);
     });
+    // the wheel, a drag or cine is going there: that image next, then the ones around it
+    element.addEventListener(Enums.Events.STACK_VIEWPORT_SCROLL, ((e: any) => this.loadAround(cell, e.detail.newImageIdIndex)) as EventListener);
     element.addEventListener(Enums.Events.STACK_NEW_IMAGE, ((e: any) => {
       cell.index = e.detail.imageIdIndex;
+      // drawn, so it loaded, whatever became of it before
+      cell.failed.delete(e.detail.imageId);
       this.overlays(cell);
       if (this.linked && !this.syncing && cell === this.active()) this.syncFrom(cell);
       if (cell === this.active()) this.emit();
@@ -1169,7 +1184,7 @@ export class Viewer {
       return this.show(next, id, at);
     }
     if (data.video) return this.showVideo(cell, data);
-    Object.assign(cell, { data, failed: new Set(), preset: 0, presetRange: null, rotation: 0, count: data.slots.length });
+    Object.assign(cell, { data, failed: new Map(), preset: 0, presetRange: null, rotation: 0, count: data.slots.length });
     this.offer(cell);
     if (!data.slots.length) {
       cell.note.textContent = "This series has no images";
@@ -1184,20 +1199,28 @@ export class Viewer {
       );
       if (cell.invert) viewport.setProperties({ invert: true });
     } catch {
-      cell.failed.add(data.slots[cell.index].imageId);
+      const { imageId } = data.slots[cell.index];
+      if (!cell.failed.has(imageId)) cell.failed.set(imageId, NOT_DECODED);
     }
     viewport.render();
     this.measureFit(cell);
     this.checkDrawn(cell);
     toolUtilities.stackPrefetch.enable(cell.element);
+    this.loadAround(cell, cell.index);
     await this.attachSegmentations(cell);
     this.overlays(cell);
     this.emit();
   }
 
+  /** The images of a cell's series load from this one outward, before any other series'. */
+  private loadAround(cell: Cell, index: number) {
+    const slots = cell.data?.slots;
+    if (slots?.length) imageQueue.next(outward(slots.length, index).map((i) => slots[i].imageId));
+  }
+
   /** A video series: its first video in the cell's video viewport, and the bar under it. */
   private async showVideo(cell: Cell, data: Loaded) {
-    Object.assign(cell, { data, failed: new Set(), preset: 0, rotation: 0, count: 1, index: 0 });
+    Object.assign(cell, { data, failed: new Map(), preset: 0, rotation: 0, count: 1, index: 0 });
     const slot = data.slots[0];
     if (!slot) {
       cell.note.textContent = "This series has no video";
@@ -1318,7 +1341,7 @@ export class Viewer {
     // a rendering has no one scale: what is near and far differ
     if (cell.kind === "3d") cell.scale.innerHTML = "";
     else this.drawScale(cell);
-    cell.note.textContent = cell.kind === "stack" && cell.failed.has(slot.imageId) ? "This image could not be decoded" : "";
+    cell.note.textContent = (cell.kind === "stack" && cell.failed.get(slot.imageId)) || "";
     this.drawMasks(cell);
     this.drawContours(cell);
   }
@@ -1404,7 +1427,10 @@ export class Viewer {
         const d = Math.abs(dot(q.map(Number), normal) - target);
         if (d < bestDistance) [best, bestDistance] = [j, d];
       });
-      if (best !== cell.index) (cell.viewport as Types.IStackViewport).setImageIdIndex(best);
+      if (best !== cell.index) {
+        this.loadAround(cell, best);
+        (cell.viewport as Types.IStackViewport).setImageIdIndex(best);
+      }
     }
     this.syncing = false;
   }
@@ -1926,6 +1952,7 @@ export class Viewer {
     if (!cache.getVolume(volumeId)) {
       const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds: data.slots.map((s) => s.imageId) });
       (volume as any).load?.();
+      imageQueue.next(outward(data.slots.length, data.slots.length >> 1).map((i) => data.slots[i].imageId));
     }
     return volumeId;
   }
@@ -2113,7 +2140,9 @@ export class Viewer {
     if (cell.kind !== "stack" || !cell.data) return;
     const n = Math.max(0, Math.min(cell.data.slots.length - 1, i));
     const vp = cell.viewport as Types.IStackViewport;
-    if (n !== vp.getCurrentImageIdIndex()) vp.setImageIdIndex(n);
+    if (n === vp.getCurrentImageIdIndex()) return;
+    this.loadAround(cell, n);
+    vp.setImageIdIndex(n);
   }
   step(n: number) {
     const cell = this.active();
