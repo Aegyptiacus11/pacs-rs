@@ -17,11 +17,16 @@ export function TabNav({ label, tabs, current }: { label: string; tabs: Tab[]; c
     setMore((was) => (was.before === now.before && was.after === now.after ? was : now));
   };
   useEffect(() => {
-    // along the tabs only: scrollIntoView would move the page too
-    const n = nav.current;
-    const open = n?.querySelector<HTMLElement>("[aria-current=page]");
-    if (n && open) n.scrollLeft = open.offsetLeft - (n.clientWidth - open.offsetWidth) / 2;
-    measure();
+    const place = () => {
+      // along the tabs only: scrollIntoView would move the page too
+      const n = nav.current;
+      const open = n?.querySelector<HTMLElement>("[aria-current=page]");
+      if (n && open) n.scrollLeft = open.offsetLeft - (n.clientWidth - open.offsetWidth) / 2;
+      measure();
+    };
+    place();
+    // the font, once in, changes how wide they are
+    void document.fonts.ready.then(place);
     addEventListener("resize", measure);
     return () => removeEventListener("resize", measure);
   }, [current, tabs.length]);
