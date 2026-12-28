@@ -137,6 +137,10 @@ viewer is [Cornerstone3D](https://www.cornerstonejs.org/) 5.28.0, its video view
   and the addresses a viewer or a script connects to. Without a login only the window presets
   and the last of these are there.
 - **Light or dark**: one button on the rail, remembered in the browser; the system setting until it is used. The viewer is always dark.
+- **Series previews**: a series' middle image, asked for as plain pixels; of an image stored in a
+  way the server does not decode (JPEG, JPEG Lossless, JPEG 2000, HTJ2K, RLE) the browser takes
+  the frame as stored and decodes it, as the viewer does. One that cannot be read says "No
+  preview".
 - **Upload**: a dialog with a drop zone, or files and folders dropped anywhere; each file goes
   to `POST /instances` and is counted as new, already stored or skipped.
 - **Viewer**: full screen and dark, laid out like a reading workstation. A toolbar of labelled
