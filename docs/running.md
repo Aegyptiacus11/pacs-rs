@@ -147,6 +147,9 @@ requests served at once have a number.
 - **Behind a reverse proxy** every request comes from the proxy's address, so
   `PACS_MAX_REQUESTS_PER_CLIENT` bounds all its users together: raise it, or set it to `0` and
   bound clients at the proxy.
+- The web interface's viewer asks for at most 24 images at once, and asks again for one refused
+  with 429 or 503, after its `Retry-After`: several readers fit under the bounds, and a server
+  busy for less than half a minute makes a series slower to load, not incomplete.
 
 DIMSE has its own: `PACS_DIMSE_TIMEOUT`, `PACS_DIMSE_MOVE_TIMEOUT` and
 `PACS_DIMSE_MAX_ASSOCIATIONS`.
