@@ -36,7 +36,7 @@ cargo run -p pacs-dimse --example conformance
 A release is a tag `v<version>` matching the workspace version in `Cargo.toml`:
 
 ```bash
-git tag -a v0.23.0 -m v0.23.0 && git push origin v0.23.0
+git tag -a v0.23.1 -m v0.23.1 && git push origin v0.23.1
 ```
 
 `.github/workflows/release.yml` first runs every job of `ci.yml` on the tagged commit, and stops
