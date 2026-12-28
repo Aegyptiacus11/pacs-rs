@@ -152,7 +152,8 @@ function DateField({ label, value, onChange, after, before, studyDays, firstYear
   );
 }
 
-export function DateFilter({ span, dates, count, onApply }: { span: Span; dates: string[]; count: (s: Span) => number; onApply: (s: Span) => void }) {
+/** `count`, how many studies a span takes; left out where the list is not of studies. */
+export function DateFilter({ span, dates, count, onApply, title = "Date" }: { span: Span; dates: string[]; count?: (s: Span) => number; onApply: (s: Span) => void; title?: string }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(span);
   const active = !!(span.from || span.to);
@@ -176,7 +177,7 @@ export function DateFilter({ span, dates, count, onApply }: { span: Span; dates:
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" aria-label="Study date" className={cn("h-8 gap-1.5 bg-card", !active && "border-dashed")}>
           <CalendarRange />
-          Date
+          {title}
           {active && (
             <>
               <Separator orientation="vertical" className="mx-0.5 h-4" />
@@ -218,7 +219,7 @@ export function DateFilter({ span, dates, count, onApply }: { span: Span; dates:
                 )}
               >
                 <span className="font-medium whitespace-nowrap">{label}</span>
-                <span className="tabular text-[11px] text-muted-foreground">{count(s)}</span>
+                {count && <span className="tabular text-[11px] text-muted-foreground">{count(s)}</span>}
               </button>
             ))}
           </div>
@@ -234,7 +235,7 @@ export function DateFilter({ span, dates, count, onApply }: { span: Span; dates:
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 {ordered.from || ordered.to ? (
                   <>
-                    <span className="font-medium text-foreground tabular">{plural(count(ordered), "study", "studies")}</span> {spanLabel(ordered).replace(/^From /, "since ").replace(/^Until /, "until ")}
+                    {count && <span className="font-medium text-foreground tabular">{plural(count(ordered), "study", "studies")}</span>} {spanLabel(ordered).replace(/^From /, "since ").replace(/^Until /, "until ")}
                   </>
                 ) : (
                   "Either end can stay open"

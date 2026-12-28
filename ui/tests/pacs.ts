@@ -66,6 +66,7 @@ export class Pacs {
     this.on("GET", "/ui/api/studies/known", () => ({ json: [] }));
     this.on("GET", "/ui/api/connection", () => ({ json: fixture("remote-connection.json") }));
     this.on("GET", "/ui/api/patients", () => ({ json: fixture("patients.json") }));
+    this.on("GET", "/ui/api/patients/facets", () => ({ json: fixture("patients-facets.json") }));
     this.on("GET", "/ui/api/server", () => ({ json: fixture("server.json") }));
     // the window presets a new server starts with (crates/pacs-index/migrations), none of one's own
     this.on("GET", "/ui/api/window-presets", () => ({
