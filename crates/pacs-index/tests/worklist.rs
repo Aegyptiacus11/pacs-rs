@@ -390,6 +390,143 @@ async fn patients_come_a_page_at_a_time_with_their_totals() {
 }
 
 #[tokio::test]
+async fn patients_are_filtered_by_their_studies_and_by_who_they_are() {
+    for index in common::indexes().await {
+        // NEMA-7: a CT then an MR; NEMA-8: a CT; NEMA-9: an X-ray
+        study_of(&index, 121, 7, "20250105", "CT").await;
+        study_of(&index, 122, 7, "20260310", "MR").await;
+        study_of(&index, 123, 8, "20260101", "CT").await;
+        study_of(&index, 124, 9, "20240601", "CR").await;
+        // two of their own, born in 1970
+        study(&index, 125, "20260220", "MR LIVER", "M", "MR").await;
+        study(&index, 126, "20260221", "CT CHEST", "F", "CT").await;
+        let all = PatientQuery {
+            limit: 100,
+            sort: PatientSort::LastStudy,
+            today: "20261228".into(),
+            ..PatientQuery::default()
+        };
+        let found = async |q: PatientQuery| {
+            let (list, total) = index.worklist_patients(&q).await.unwrap();
+            assert_eq!(list.len() as i64, total);
+            let mut ids: Vec<String> = list
+                .iter()
+                .map(|p| p.main_tags["PatientID"].as_str().unwrap().to_owned())
+                .collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(found(all.clone()).await.len(), 5);
+
+        // a modality, one of two, and none has it
+        let of = |m: &[&str]| PatientQuery {
+            modalities: m.iter().map(|m| m.to_string()).collect(),
+            ..all.clone()
+        };
+        assert_eq!(found(of(&["MR"])).await, ["NEMA-125", "NEMA-7"]);
+        assert_eq!(
+            found(of(&["MR", "CR"])).await,
+            ["NEMA-125", "NEMA-7", "NEMA-9"]
+        );
+        assert!(found(of(&["US"])).await.is_empty());
+
+        // one study has all that is asked: NEMA-7 had no CT in 2026
+        let ct_2026 = PatientQuery {
+            from: Some("20260101".into()),
+            to: Some("20261231".into()),
+            ..of(&["CT"])
+        };
+        assert_eq!(found(ct_2026.clone()).await, ["NEMA-126", "NEMA-8"]);
+        // both ends included, and either open
+        let only = |from: Option<&str>, to: Option<&str>| PatientQuery {
+            from: from.map(Into::into),
+            to: to.map(Into::into),
+            ..all.clone()
+        };
+        assert_eq!(
+            found(only(Some("20240601"), Some("20240601"))).await,
+            ["NEMA-9"]
+        );
+        assert_eq!(
+            found(only(None, Some("20250105"))).await,
+            ["NEMA-7", "NEMA-9"]
+        );
+
+        // a patient found by one study still shows what all of theirs hold
+        let (list, _) = index
+            .worklist_patients(&PatientQuery {
+                words: vec!["nema-7".into()],
+                ..of(&["MR"])
+            })
+            .await
+            .unwrap();
+        assert_eq!((list[0].studies, list[0].instances), (2, 2));
+        assert_eq!(list[0].modalities, ["CT", "MR"]);
+        assert_eq!(list[0].first_study.as_deref(), Some("20250105"));
+
+        // who they are; ages on the day given: 56 on 28 December 2026, 55 the year before
+        let male = PatientQuery {
+            sexes: vec!["M".into()],
+            words: vec!["nema-12".into()],
+            ..all.clone()
+        };
+        assert_eq!(found(male).await, ["NEMA-125"]);
+        let aged = |range, today: &str| PatientQuery {
+            ages: vec![range],
+            words: vec!["nema-12".into()],
+            today: today.into(),
+            ..all.clone()
+        };
+        let both = ["NEMA-125", "NEMA-126"];
+        assert_eq!(found(aged((Some(56), Some(56)), "20261228")).await, both);
+        assert_eq!(found(aged((Some(55), Some(55)), "20251228")).await, both);
+        assert!(found(aged((Some(56), None), "20251228")).await.is_empty());
+        // no day to tell them on: no ages, and not a broken query
+        assert!(found(aged((None, None), "")).await.is_empty());
+
+        // labels, and what each filter can choose: patients, not studies
+        let nine = found_study(&index, "NEMA-9").await;
+        index
+            .add_label(Level::Study, &nine, "teaching")
+            .await
+            .unwrap();
+        let labelled = PatientQuery {
+            labels: vec!["teaching".into()],
+            ..all.clone()
+        };
+        assert_eq!(found(labelled).await, ["NEMA-9"]);
+        let f = index.patient_facets(&all).await.unwrap();
+        let n = |list: &[(String, i64)], v: &str| {
+            list.iter().find(|(k, _)| k == v).map_or(0, |(_, n)| *n)
+        };
+        assert_eq!(
+            (n(&f.modalities, "CT"), n(&f.modalities, "MR")),
+            (3, 2),
+            "{f:?}"
+        );
+        assert_eq!(f.sexes.iter().map(|(_, n)| n).sum::<i64>(), 5);
+        assert_eq!(f.labels, [("teaching".to_owned(), 1)]);
+        assert_eq!(n(&f.dates, "20260310"), 1);
+        // its own filter left aside, the others kept
+        let f = index.patient_facets(&ct_2026).await.unwrap();
+        assert_eq!((n(&f.modalities, "CT"), n(&f.modalities, "MR")), (2, 2));
+        assert_eq!(n(&f.dates, "20250105"), 1);
+        assert_eq!(n(&f.dates, "20260310"), 0);
+    }
+}
+
+/// The public ID of the one study of a patient, by Patient ID.
+async fn found_study(index: &Index, patient: &str) -> String {
+    let q = WorklistQuery {
+        patient: Some(public_ids::patient(patient)),
+        ..all()
+    };
+    let (page, total) = index.worklist(&q).await.unwrap();
+    assert_eq!(total, 1);
+    page[0].public_id.clone()
+}
+
+#[tokio::test]
 async fn labels_show_on_their_studies_filter_the_list_and_are_counted() {
     for index in common::indexes().await {
         study(&index, 95, "20260110", "CT CHEST", "F", "CT").await;

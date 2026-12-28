@@ -169,6 +169,24 @@ fn like_escape(word: &str) -> String {
     out
 }
 
+/// The condition that `age` (SQL text) is in one of `ranges`.
+fn aged(age: &str, ranges: &[(Option<i64>, Option<i64>)], sql: &mut Sql) -> String {
+    let any: Vec<String> = ranges
+        .iter()
+        .map(|&(from, to)| {
+            let mut both = vec![format!("{age} IS NOT NULL")];
+            if let Some(from) = from {
+                both.push(format!("{age} >= {}", sql.arg(Arg::Int(from))));
+            }
+            if let Some(to) = to {
+                both.push(format!("{age} <= {}", sql.arg(Arg::Int(to))));
+            }
+            format!("({})", both.join(" AND "))
+        })
+        .collect();
+    format!("({})", any.join(" OR "))
+}
+
 impl Index {
     /// The condition that `studies st` is one this value's account may see; none without
     /// an account.
@@ -200,26 +218,27 @@ impl Index {
         )
     }
 
-    /// The patient's age at the study in whole years, NULL unless both dates are YYYYMMDD:
-    /// the dates as numbers, one subtracted from the other, in ten thousands.
+    /// The patient's age at the study in whole years, NULL unless both dates are YYYYMMDD.
     fn age(&self) -> String {
+        self.age_on("st.study_date")
+    }
+
+    /// The patient's age on a day (`day`, SQL text) in whole years, NULL unless it and the
+    /// birth date are YYYYMMDD: the dates as numbers, one subtracted from the other, in ten
+    /// thousands.
+    fn age_on(&self, day: &str) -> String {
         let birth = self.main_tag("st.patient_main_tags", "PatientBirthDate");
-        let (study, born) = match self.dialect {
+        let is_date = |text: &str| match self.dialect {
             Dialect::Sqlite => {
-                let digits = "'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'";
-                (
-                    format!("st.study_date GLOB {digits}"),
-                    format!("{birth} GLOB {digits}"),
-                )
+                format!("{text} GLOB '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'")
             }
-            Dialect::Postgres => (
-                "st.study_date ~ '^[0-9]{8}$'".to_owned(),
-                format!("{birth} ~ '^[0-9]{{8}}$'"),
-            ),
+            Dialect::Postgres => format!("{text} ~ '^[0-9]{{8}}$'"),
         };
         format!(
-            "(CASE WHEN {study} AND {born}
-                   THEN (CAST(st.study_date AS INTEGER) - CAST({birth} AS INTEGER)) / 10000 END)"
+            "(CASE WHEN {} AND {}
+                   THEN (CAST({day} AS INTEGER) - CAST({birth} AS INTEGER)) / 10000 END)",
+            is_date(day),
+            is_date(&birth)
         )
     }
 
@@ -269,22 +288,7 @@ impl Index {
             ));
         }
         if !query.ages.is_empty() {
-            let age = self.age();
-            let any: Vec<String> = query
-                .ages
-                .iter()
-                .map(|&(from, to)| {
-                    let mut both = vec![format!("{age} IS NOT NULL")];
-                    if let Some(from) = from {
-                        both.push(format!("{age} >= {}", sql.arg(Arg::Int(from))));
-                    }
-                    if let Some(to) = to {
-                        both.push(format!("{age} <= {}", sql.arg(Arg::Int(to))));
-                    }
-                    format!("({})", both.join(" AND "))
-                })
-                .collect();
-            and.push(format!("({})", any.join(" OR ")));
+            and.push(aged(&self.age(), &query.ages, sql));
         }
         let fields = [
             "coalesce(st.patient_name, '')".to_owned(),
@@ -637,10 +641,26 @@ fn worklist_study(row: AnyRow) -> Result<WorklistStudy, Error> {
     })
 }
 
-/// The patients' list: words in the name or Patient ID, a page at a time.
+/// The patients' list, a page at a time: those with a study that passes every filter, their
+/// own sex and age among them.
 #[derive(Debug, Clone, Default)]
 pub struct PatientQuery {
+    /// Each in the patient's name or Patient ID (any case).
     pub words: Vec<String>,
+    /// Study dates from and to, as in [`WorklistQuery`].
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// A study with a series of any of these modalities; empty for any.
+    pub modalities: Vec<String>,
+    /// A study with any of these labels; empty for any.
+    pub labels: Vec<String>,
+    /// As in [`WorklistQuery::sexes`].
+    pub sexes: Vec<String>,
+    /// The patient's age on `today`, in ranges as in [`WorklistQuery::ages`]. Patients with
+    /// no birth date match none.
+    pub ages: Vec<(Option<i64>, Option<i64>)>,
+    /// The day ages are told on, `YYYYMMDD`; without it no patient has an age.
+    pub today: String,
     pub sort: PatientSort,
     pub descending: bool,
     pub offset: i64,
@@ -670,9 +690,21 @@ pub struct WorklistPatient {
 }
 
 impl Index {
+    /// The conditions of `query` on `studies st`: a patient of the list has a study that
+    /// passes them all.
     fn patient_where(&self, query: &PatientQuery, sql: &mut Sql) -> String {
-        let mut and = vec!["st.public_id IS NOT NULL".to_owned()];
-        and.extend(self.seen_clause(sql));
+        let studies = WorklistQuery {
+            from: query.from.clone(),
+            to: query.to.clone(),
+            modalities: query.modalities.clone(),
+            labels: query.labels.clone(),
+            sexes: query.sexes.clone(),
+            ..WorklistQuery::default()
+        };
+        let mut and = vec![self.worklist_where(&studies, sql)];
+        if !query.ages.is_empty() {
+            and.push(aged(&self.age_today(query), &query.ages, sql));
+        }
         for word in query.words.iter().filter(|w| !w.is_empty()) {
             let pattern = sql.text(like_escape(word));
             and.push(format!(
@@ -681,6 +713,76 @@ impl Index {
             ));
         }
         and.join(" AND ")
+    }
+
+    /// The patient's age on the query's day, put in the text only when it is eight digits:
+    /// Postgres works out a constant's cast ahead of the CASE that would keep it from one.
+    fn age_today(&self, query: &PatientQuery) -> String {
+        let day = &query.today;
+        if day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit()) {
+            self.age_on(&format!("'{day}'"))
+        } else {
+            "CAST(NULL AS INTEGER)".to_owned()
+        }
+    }
+
+    /// What each filter of the patients can choose, with how many patients choosing it would
+    /// find: `query`'s other filters kept, its own left aside. Ages are those of
+    /// [`PatientQuery::ages`]; a patient seen on two dates counts for both.
+    pub async fn patient_facets(&self, query: &PatientQuery) -> Result<WorklistFacets, Error> {
+        let over = |change: fn(&mut PatientQuery), more: &str, value: &str, from: &str| {
+            let mut q = query.clone();
+            change(&mut q);
+            let mut sql = Sql::default();
+            let filter = self.patient_where(&q, &mut sql);
+            sql.text = format!(
+                "WITH chosen AS (SELECT st.study_instance_uid, st.public_id, st.patient_public_id,
+                                        {more} AS own FROM studies st WHERE {filter})
+                 SELECT {value} AS value, count(DISTINCT c.patient_public_id) AS n
+                   FROM chosen c {from}
+                  GROUP BY {value} ORDER BY {value}"
+            );
+            sql
+        };
+        let modalities = over(
+            |q| q.modalities.clear(),
+            "NULL",
+            "se.modality",
+            "JOIN series se ON se.study_instance_uid = c.study_instance_uid
+                  WHERE se.modality IS NOT NULL",
+        );
+        let sex = self.sex();
+        let sexes = over(
+            |q| q.sexes.clear(),
+            &format!("CASE WHEN {sex} IN ('F', 'M') THEN {sex} ELSE 'O' END"),
+            "c.own",
+            "",
+        );
+        let dates = over(
+            |q| (q.from, q.to) = (None, None),
+            "st.study_date",
+            "c.own",
+            "WHERE c.own IS NOT NULL AND c.own <> ''",
+        );
+        let ages = over(
+            |q| q.ages.clear(),
+            &format!("CAST({} AS TEXT)", self.age_today(query)),
+            "c.own",
+            "WHERE c.own IS NOT NULL",
+        );
+        let labels = over(
+            |q| q.labels.clear(),
+            "NULL",
+            "l.label",
+            "JOIN labels l ON l.public_id = c.public_id",
+        );
+        Ok(WorklistFacets {
+            modalities: self.counted(modalities).await?,
+            sexes: self.counted(sexes).await?,
+            dates: self.counted(dates).await?,
+            ages: self.counted(ages).await?,
+            labels: self.counted(labels).await?,
+        })
     }
 
     /// One page of patients, and how many patients the whole list has.
@@ -695,8 +797,15 @@ impl Index {
         );
         let total: i64 = count.query().fetch_one(&self.pool).await?.try_get("n")?;
 
+        // the filters choose the patients; each then shows all their studies this account sees
         let mut sql = Sql::default();
-        let filter = self.patient_where(query, &mut sql);
+        let chosen = self.patient_where(query, &mut sql);
+        let mut and = vec!["st.public_id IS NOT NULL".to_owned()];
+        and.extend(self.seen_clause(&mut sql));
+        and.push(format!(
+            "st.patient_public_id IN (SELECT st.patient_public_id FROM studies st WHERE {chosen})"
+        ));
+        let filter = and.join(" AND ");
         let direction = if query.descending { "DESC" } else { "ASC" };
         let key = match query.sort {
             PatientSort::Name => "lower(max(st.patient_name))",
