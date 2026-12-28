@@ -101,6 +101,26 @@ test("a slow machine is not taken for one whose WebGL draws blank", async ({ pag
   await expect(page.getByText(/didn't show the WebGL image|draws blank images/)).toHaveCount(0);
 });
 
+test("a view added as the first image is drawn is not taken for WebGL drawing blank", async ({ page }) => {
+  // A new view makes the others smaller, which empties their canvases until they are drawn
+  // again. The check read one just then, judged WebGL blank, and the page reloaded in another
+  // drawing mode, kept from then on (the parallel suite, 28 December 2026).
+  await page.addInitScript(() => {
+    // N pressed as soon as every listener of a drawing has run, until there is a second view
+    const view = () => {
+      if (document.querySelectorAll(".cell").length !== 1) return;
+      setTimeout(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true })), 0);
+    };
+    addEventListener("CORNERSTONE_IMAGE_RENDERED", view, true);
+  });
+  await page.goto(VIEW);
+  await expect(page.locator(".ov-tl", { hasText: "Sagittal" })).toBeVisible(FIRST_IMAGE);
+  // the page would reload a second and a half later
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => localStorage.getItem("pacs-rs-rendering-mode"))).toBeNull();
+  await expect(page.locator(".ov-tl", { hasText: "Sagittal" })).toBeVisible();
+});
+
 test("a browser whose WebGL image never reaches the page is noticed, and read back from then on", async ({ page }) => {
   // as Chrome with ANGLE on Vulkan and Mesa RADV did: WebGL draws, the copy to the page shows nothing
   await page.addInitScript(() => {

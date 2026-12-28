@@ -1039,10 +1039,12 @@ export class Viewer {
     if (this.checkedDrawing || getShouldUseCPURendering()) return;
     this.checkedDrawing = true;
     // read once the image has been drawn, however long that took, not after a fixed wait: a
-    // slow or busy machine is not one whose WebGL draws blank
+    // slow or busy machine is not one whose WebGL draws blank. And at once: the image is on the
+    // page's canvas when the event comes, and a frame later a view being added may have made the
+    // canvas smaller, which empties it until the next drawing
     const rendered = () => {
       cell.element.removeEventListener(Enums.Events.IMAGE_RENDERED, rendered);
-      requestAnimationFrame(check);
+      check();
     };
     cell.element.addEventListener(Enums.Events.IMAGE_RENDERED, rendered);
     const check = () => {
